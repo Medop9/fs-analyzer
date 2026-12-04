@@ -1,0 +1,7 @@
+fspa
+fspa-demo
+tests/smoke_test
+*.o
+*.fspa
+saves/
+*.csv
