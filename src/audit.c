@@ -1,61 +1,130 @@
-/* ============================================================================
- * audit.c — M5 SECURITY AUDIT  (OWNER: Member 5)
- * ----------------------------------------------------------------------------
- * STUB: report lifecycle works; audit_run returns an empty report.
- * ==========================================================================*/
-#include "common.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-const char *audit_severity_string(Severity sev)
+#include "audit.h"
+
+static AuditFinding *head = NULL;
+
+
+/* Add one record */
+static void audit_add_finding(const Node *node)
 {
-    switch (sev) {
-    case SEV_INFO:     return "INFO";
-    case SEV_LOW:      return "LOW";
-    case SEV_MEDIUM:   return "MEDIUM";
-    case SEV_HIGH:     return "HIGH";
-    case SEV_CRITICAL: return "CRITICAL";
+    AuditFinding *newNode;
+
+    newNode = malloc(sizeof(AuditFinding));
+
+    if (newNode == NULL)
+        return;
+
+    newNode->node_id = node->id;
+
+    if (tree_get_path(node, newNode->path,
+                      sizeof(newNode->path)) != STATUS_OK)
+    {
+        free(newNode);
+        return;
     }
-    return "INFO";
+
+    strcpy(newNode->rule, "Others can write");
+    strcpy(newNode->severity, "HIGH");
+
+    newNode->next = head;
+    head = newNode;
 }
 
-const char *audit_rule_name(const char *rule_id)
+
+/* Check permissions */
+void audit_check_node(const Node *node)
 {
-    if (!rule_id) return "";
-    if (strcmp(rule_id, "R1") == 0) return "World-writable file";
-    if (strcmp(rule_id, "R2") == 0) return "World-writable directory";
-    if (strcmp(rule_id, "R3") == 0) return "Non-traversable directory";
-    if (strcmp(rule_id, "R4") == 0) return "File without execute bit";
-    if (strcmp(rule_id, "R5") == 0) return "Sensitive name exposed";
-    return "Unknown rule";
+    if (node == NULL)
+        return;
+
+    if ((node->perm_other & PERM_WRITE) != 0)
+    {
+        audit_add_finding(node);
+    }
 }
 
-AuditReport *audit_run(const Node *root, const char *user, const char *group)
-{
-    if (!root) return NULL;
 
-    AuditReport *report = calloc(1, sizeof *report);
-    if (!report) return NULL;
-    report->capacity = 16;
-    report->items = calloc((size_t)report->capacity, sizeof *report->items);
-    if (!report->items) { free(report); return NULL; }
-    snprintf(report->audit_user, FS_WHO_MAX, "%s", user ? user : "auditor");
-    snprintf(report->audit_group, FS_WHO_MAX, "%s", group ? group : "users");
-    report->generated = time(NULL);
-    return report;    /* STUB: no rules yet -> empty findings */
+/* Traverse the tree */
+static void audit_node(const Node *node)
+{
+    const Node *child;
+
+    if (node == NULL)
+        return;
+
+    audit_check_node(node);
+
+    child = node->first_child;
+
+    while (child != NULL)
+    {
+        audit_node(child);
+
+        child = child->next_sibling;
+    }
 }
 
-void audit_report_free(AuditReport *report)
+
+/* Start audit */
+void audit_tree(const FileTree *tree)
 {
-    if (!report) return;
-    free(report->items);
-    free(report);
+    if (tree == NULL || tree->root == NULL)
+        return;
+
+    audit_clear();
+
+    audit_node(tree->root);
 }
 
-FSError audit_export(const AuditReport *report, const char *filepath)
+
+/* Display records */
+void audit_display_report(void)
 {
-    (void)report; (void)filepath;
-    return FS_ERR_NOT_IMPLEMENTED;
+    AuditFinding *temp;
+
+    temp = head;
+
+    printf("\n--- AUDIT REPORT ---\n");
+
+    if (temp == NULL)
+    {
+        printf("No problems found.\n");
+        return;
+    }
+
+    while (temp != NULL)
+    {
+        printf("\nNode ID: %d\n", temp->node_id);
+        printf("Path: %s\n", temp->path);
+        printf("Rule: %s\n", temp->rule);
+        printf("Severity: %s\n", temp->severity);
+
+        temp = temp->next;
+    }
+}
+
+
+/* Clear linked list */
+void audit_clear(void)
+{
+    AuditFinding *temp;
+
+    while (head != NULL)
+    {
+        temp = head;
+        head = head->next;
+
+        free(temp);
+    }
+}
+
+
+/* Initialize audit */
+void audit_init(void)
+{
+    audit_clear();
 }

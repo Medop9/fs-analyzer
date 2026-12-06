@@ -1,8 +1,29 @@
-/* audit.h — M5 security audit (OWNER: Member 5)
- * Implementation: audit.c. Declarations in common.h (frozen contract). */
-#ifndef FSPA_AUDIT_H
-#define FSPA_AUDIT_H
+
+#ifndef AUDIT_H
+#define AUDIT_H
+
 #include "common.h"
-/* M5: audit_run, audit_report_free, audit_export,
- *     audit_severity_string, audit_rule_name — see common.h */
+#include "tree.h"
+
+typedef struct AuditFinding
+{
+    int node_id;
+    char path[MAX_PATH_LEN];
+    char rule[128];
+    char severity[16];
+
+    struct AuditFinding *next;
+
+} AuditFinding;
+
+void audit_init(void);
+
+void audit_tree(const FileTree *tree);
+
+void audit_check_node(const Node *node);
+
+void audit_display_report(void);
+
+void audit_clear(void);
+
 #endif
