@@ -1,75 +1,61 @@
-/* ============================================================================
- * queue.c — M4 FIFO QUEUE  (OWNER: Member 4)
- * ----------------------------------------------------------------------------
- * STUB: linear grow-only queue (compacts when tail hits capacity). This is a
- * safe baseline other modules can already use; Member 4 upgrades it to a
- * proper ring buffer, adds the unit tests, and documents memory growth.
- * ==========================================================================*/
-#include "common.h"
-
 #include <stdlib.h>
+#include "queue.h"
 
-FSError queue_init(Queue *q)
-{
-    if (!q) return FS_ERR_INVALID;
-    q->data = malloc(8 * sizeof *q->data);
-    if (!q->data) return FS_ERR_NO_SPACE;
-    q->head = 0;
-    q->tail = 0;
-    q->count = 0;
-    q->capacity = 8;
-    return FS_OK;
+void queue_init(Queue *q) {
+    if (q == NULL)
+        return;
+    q->front = NULL;
+    q->rear = NULL;
 }
 
-void queue_free(Queue *q)
-{
-    if (!q) return;
-    free(q->data);
-    q->data = NULL;
-    q->head = q->tail = q->count = q->capacity = 0;
+bool queue_is_empty(const Queue *q) {
+    return q == NULL || q->front == NULL;
 }
 
-FSError queue_push(Queue *q, const Node *node, int depth)
-{
-    if (!q || !q->data) return FS_ERR_INVALID;
-    if (q->tail == q->capacity) {
-        if (q->head > 0) {                    /* compact */
-            for (int i = 0; i < q->count; i++)
-                q->data[i] = q->data[q->head + i];
-            q->head = 0;
-            q->tail = q->count;
-        } else {                              /* grow */
-            int cap = q->capacity * 2;
-            QueueEntry *grown = realloc(q->data, (size_t)cap * sizeof *grown);
-            if (!grown) return FS_ERR_NO_SPACE;
-            q->data = grown;
-            q->capacity = cap;
-        }
+StatusCode queue_enqueue(Queue *q, Node *node) {
+    if (q == NULL || node == NULL)
+        return ERR_NULL_ARG;
+
+    QueueNode *new_node = malloc(sizeof(QueueNode));
+    if (new_node == NULL)
+        return ERR_MEMORY;
+
+    new_node->data = node;
+    new_node->next = NULL;
+
+    if (queue_is_empty(q)) {
+        q->front = new_node;
+        q->rear = new_node;
+    } else {
+        q->rear->next = new_node;
+        q->rear = new_node;
     }
-    q->data[q->tail].node  = node;
-    q->data[q->tail].depth = depth;
-    q->tail++;
-    q->count++;
-    return FS_OK;
+    return STATUS_OK;
 }
 
-FSError queue_pop(Queue *q, QueueEntry *out)
-{
-    if (!q || !out) return FS_ERR_INVALID;
-    if (q->count == 0) return FS_ERR_NOT_FOUND;
-    *out = q->data[q->head];
-    q->head++;
-    q->count--;
-    if (q->count == 0) q->head = q->tail = 0;
-    return FS_OK;
+StatusCode queue_dequeue(Queue *q, Node **result) {
+    if (q == NULL || result == NULL)
+        return ERR_NULL_ARG;
+
+    *result = NULL;
+    if (queue_is_empty(q))
+        return ERR_NOT_FOUND;
+
+    QueueNode *temp = q->front;
+    *result = temp->data;
+    q->front = q->front->next;
+    if (q->front == NULL)
+        q->rear = NULL;
+
+    free(temp);
+    return STATUS_OK;
 }
 
-int queue_is_empty(const Queue *q)
-{
-    return !q || q->count == 0;
-}
-
-int queue_size(const Queue *q)
-{
-    return q ? q->count : 0;
+void queue_clear(Queue *q) {
+    if (q == NULL)
+        return;
+    while (!queue_is_empty(q)) {
+        Node *removed = NULL;
+        queue_dequeue(q, &removed);
+    }
 }
