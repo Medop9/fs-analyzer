@@ -9,6 +9,11 @@ typedef struct AuditFinding
 {
     int node_id;
     char path[MAX_PATH_LEN];
+
+    int perm_owner;
+    int perm_group;
+    int perm_other;
+
     char rule[128];
     char severity[16];
 

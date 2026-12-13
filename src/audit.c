@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "audit.h"
+#include "permissions.h"
 
 static AuditFinding *head = NULL;
 
@@ -27,6 +28,11 @@ static void audit_add_finding(const Node *node)
         return;
     }
 
+    /* Save permissions */
+    newNode->perm_owner = node->perm_owner;
+    newNode->perm_group = node->perm_group;
+    newNode->perm_other = node->perm_other;
+
     strcpy(newNode->rule, "Others can write");
     strcpy(newNode->severity, "HIGH");
 
@@ -38,10 +44,14 @@ static void audit_add_finding(const Node *node)
 /* Check permissions */
 void audit_check_node(const Node *node)
 {
+    int effective;
+
     if (node == NULL)
         return;
 
-    if ((node->perm_other & PERM_WRITE) != 0)
+    effective = perm_effective(node, NULL, NULL);
+
+    if ((effective & PERM_WRITE) != 0)
     {
         audit_add_finding(node);
     }
@@ -63,7 +73,6 @@ static void audit_node(const Node *node)
     while (child != NULL)
     {
         audit_node(child);
-
         child = child->next_sibling;
     }
 }
@@ -72,10 +81,10 @@ static void audit_node(const Node *node)
 /* Start audit */
 void audit_tree(const FileTree *tree)
 {
+    audit_clear();
+
     if (tree == NULL || tree->root == NULL)
         return;
-
-    audit_clear();
 
     audit_node(tree->root);
 }
@@ -84,9 +93,7 @@ void audit_tree(const FileTree *tree)
 /* Display records */
 void audit_display_report(void)
 {
-    AuditFinding *temp;
-
-    temp = head;
+    AuditFinding *temp = head;
 
     printf("\n--- AUDIT REPORT ---\n");
 
@@ -100,6 +107,12 @@ void audit_display_report(void)
     {
         printf("\nNode ID: %d\n", temp->node_id);
         printf("Path: %s\n", temp->path);
+
+        printf("Permissions: %d%d%d\n",
+               temp->perm_owner,
+               temp->perm_group,
+               temp->perm_other);
+
         printf("Rule: %s\n", temp->rule);
         printf("Severity: %s\n", temp->severity);
 
@@ -117,7 +130,6 @@ void audit_clear(void)
     {
         temp = head;
         head = head->next;
-
         free(temp);
     }
 }
