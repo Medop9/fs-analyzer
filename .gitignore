@@ -1,7 +1,15 @@
 fspa
 fspa-demo
 tests/smoke_test
+tests/test_permissions
+tests/test_operations
+tests/test_tree
+tests/traversal_test
+tests/test_audit
 *.o
+*.exe
 *.fspa
 saves/
 *.csv
+audit_test.md
+.vscode/

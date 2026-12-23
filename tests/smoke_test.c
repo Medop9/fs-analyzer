@@ -2,12 +2,11 @@
  * smoke_test.c — end-to-end contract test  (run: make test)
  * ----------------------------------------------------------------------------
  * Purpose: the "integration heartbeat". It exercises the shared contract the
- * way the real application will. On Day 1 (stubs) it only checks the parts
- * that already work (tree creation, attach, path building, queue). As modules
- * land, un-comment the marked sections and watch it go green one by one.
+ * way the real application does: M1 tree, M3 permissions, M4 queue/BFS/DFS,
+ * M2 operations, M5 audit, and M6 dataset + save/load round-trip.
  *
- * Everyone runs `make test` before pushing to main. If this breaks, the
- * contract is broken — fix it before anything else.
+ * Everyone runs `make test` before pushing. If this breaks, the contract is
+ * broken — fix it before anything else.
  * ==========================================================================*/
 #include "common.h"
 
@@ -88,16 +87,15 @@ int main(void)
     CHECK(tree_find_by_path(root, "/home/mallory") == NULL,
           "missing path returns NULL");
 
-    /* ---------------- M3: permissions (stub: expect NOT_IMPLEMENTED) -------- */
-    printf("[M3] permissions (stub may return NOT_IMPLEMENTED)\n");
+    /* ---------------- M3: permissions --------------------------------------- */
+    printf("[M3] permissions\n");
     {
         char out[11] = {0};
         perm_long_string(pass, out);
-        if (out[0] == '\0') printf("  st  perm_long_string not implemented yet (expected on Day 1)\n");
-        else CHECK(strcmp(out, "-rw-r--r--") == 0, "perm_long_string(-rw-r--r--)");
+        CHECK(strcmp(out, "-rw-r--r--") == 0, "perm_long_string(-rw-r--r--)");
     }
 
-    /* ---------------- M4: queue (works in stub) ---------------- */
+    /* ---------------- M4: queue --------------------------------------------- */
     printf("[M4] queue\n");
     {
         Queue q;
@@ -113,8 +111,7 @@ int main(void)
         CHECK(queue_is_empty(&q), "queue_is_empty after free");
     }
 
-    /* ---------------- M4: traversals (un-comment when implemented) ---------- */
-#if 0
+    /* ---------------- M4: traversals ---------------------------------------- */
     printf("[M4] traversals\n");
     {
         VisitList *l = visit_list_create();
@@ -129,10 +126,8 @@ int main(void)
         CHECK(l->count == 7, "dfs visited 7 nodes");
         visit_list_free(l);
     }
-#endif
 
-    /* ---------------- M2: operations (un-comment when implemented) ---------- */
-#if 0
+    /* ---------------- M2: operations ---------------------------------------- */
     printf("[M2] operations\n");
     {
         Node *out = NULL;
@@ -156,10 +151,8 @@ int main(void)
         CHECK(ops_delete(out, &removed) == FS_OK && removed == 1, "delete file");
         CHECK(root == root && ops_delete(root, NULL) != FS_OK, "delete root refused");
     }
-#endif
 
-    /* ---------------- M5: audit (un-comment when implemented) --------------- */
-#if 0
+    /* ---------------- M5: audit --------------------------------------------- */
     printf("[M5] audit\n");
     {
         AuditReport *r = audit_run(root, "auditor", "users");
@@ -167,26 +160,25 @@ int main(void)
         CHECK(r->count >= 1, "fixture has at least one finding");
         if (r) audit_report_free(r);
     }
-#endif
 
-    /* ---------------- M6: dataset/storage (un-comment when implemented) ----- */
-#if 0
+    /* ---------------- M6: dataset/storage ----------------------------------- */
     printf("[M6] dataset + storage\n");
     {
+        const char *save_path = "smoke_save.fspa";
         Node *gen = tree_create_node("/", NODE_DIR, "root", "root", 7, 5, 5);
         CHECK(dataset_generate(gen, 200, SHAPE_SHALLOW_WIDE, 42) == FS_OK,
               "generate 200");
         CHECK(tree_count(gen) >= 190 && tree_count(gen) <= 210, "~200 nodes");
-        CHECK(storage_save(gen, "build/test_save.txt") == FS_OK, "save");
+        CHECK(storage_save(gen, save_path) == FS_OK, "save");
         Node *loaded = NULL;
-        CHECK(storage_load(&loaded, "build/test_save.txt") == FS_OK,
+        CHECK(storage_load(&loaded, save_path) == FS_OK,
               "load");
         CHECK(loaded && tree_count(loaded) == tree_count(gen),
               "round-trip node count");
         tree_free(gen);
         tree_free(loaded);
+        remove(save_path);
     }
-#endif
 
     tree_free(root);
 
