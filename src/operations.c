@@ -4,7 +4,6 @@
  */
 
 #include "common.h"
-
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -44,7 +43,6 @@ FSError ops_add(Node *parent, const char *name, NodeType type,
 {
     if (out)
         *out = NULL;
-
     if (!parent || !name)
         return FS_ERR_INVALID;
 
@@ -67,7 +65,6 @@ FSError ops_add(Node *parent, const char *name, NodeType type,
 
     if (!new_node)
         return FS_ERR_NO_SPACE;
-
     FSError result = tree_attach(parent, new_node);
 
     if (result != FS_OK) {
@@ -93,7 +90,6 @@ FSError ops_delete(Node *target, int *deleted_count)
     /* The root cannot be deleted. */
     if (!target->parent)
         return FS_ERR_INVALID;
-
     int count = tree_count(target);
 
     FSError result = tree_detach(target);
@@ -109,7 +105,6 @@ FSError ops_delete(Node *target, int *deleted_count)
     return FS_OK;
 }
 
-
 FSError ops_rename(Node *target, const char *new_name)
 {
     if (!target || !new_name || !target->parent)
@@ -119,7 +114,6 @@ FSError ops_rename(Node *target, const char *new_name)
         return FS_ERR_INVALID;
 
     Node *parent = target->parent;
-
     if (strcmp(target->name, new_name) == 0)
         return FS_OK;
 
@@ -139,7 +133,6 @@ FSError ops_rename(Node *target, const char *new_name)
     while (index < parent->child_count &&
            parent->children[index] != target)
         index++;
-
     if (index == parent->child_count) {
         target->name = old_name;
         free(replacement);
@@ -152,7 +145,6 @@ FSError ops_rename(Node *target, const char *new_name)
         parent->children[index] = parent->children[index - 1];
         index--;
     }
-
     while (index + 1 < parent->child_count &&
            strcmp(parent->children[index + 1]->name,
                   target->name) < 0) {
@@ -173,7 +165,6 @@ FSError ops_move(Node *target, Node *new_parent)
 {
     if (!target || !new_parent)
         return FS_ERR_INVALID;
-
     if (!target->parent)
         return FS_ERR_INVALID;
 
@@ -194,7 +185,6 @@ FSError ops_move(Node *target, Node *new_parent)
     FSError result = tree_detach(target);
     if (result != FS_OK)
         return result;
-
     result = tree_attach(new_parent, target);
 
     if (result != FS_OK) {
@@ -218,7 +208,6 @@ static Node *clone_subtree(const Node *src)
 
     if (!copy)
         return NULL;
-
     copy->size = src->size;
     copy->created = src->created;
     copy->modified = src->modified;
@@ -238,7 +227,6 @@ static Node *clone_subtree(const Node *src)
             return NULL;
         }
     }
-
     return copy;
 }
 
@@ -261,7 +249,6 @@ FSError ops_copy_subtree(const Node *src, Node *dst_parent, Node **out)
 
     if (tree_find_child(dst_parent, src->name))
         return FS_ERR_EXISTS;
-
     Node *copy = clone_subtree(src);
     if (!copy)
         return FS_ERR_NO_SPACE;
