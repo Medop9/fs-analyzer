@@ -1,11 +1,11 @@
 /* ============================================================================
  * dataset.c — M6 DATASET GENERATION  (OWNER: Member 6)
  * ----------------------------------------------------------------------------
- * TODO(M6): rewrite production-quality:
- *   - honour DatasetShape (this starter only implements SHAPE_RANDOM-in-spirit)
- *   - call ops_add() (M2) instead of tree_attach() so name rules stay in one
- *     place once M2 lands (during the stub phase tree_attach is fine)
- *   - return real errors, and log generation time in the status bar
+ * Deterministic (seeded) generators for the three DatasetShape kinds:
+ *   SHAPE_SHALLOW_WIDE : fan-out many children under a few directories
+ *   SHAPE_DEEP_NARROW  : chain with one subdirectory and 3 files per level
+ *   SHAPE_RANDOM       : mixture, random existing directory chosen per node
+ * Name clashes are resolved by attach_unique() with a numeric suffix.
  * ==========================================================================*/
 #include "common.h"
 #include "dataset.h"

@@ -125,7 +125,7 @@ static int triplet_of(const Node *n, int who)
     }
 }
 
-/* "5" -> "r-x" (local copy so the editor works even while M3 is a stub) */
+/* "5" -> "r-x" helper for the permission-editor preview */
 static void bits_to_rwx(int bits, char out[4])
 {
     out[0] = (bits & PERM_READ)  ? 'r' : '-';
@@ -290,10 +290,9 @@ static void on_rename(GtkButton *b, gpointer data)
     set_status(app, "Renamed.");
 }
 
-/* -------- Move dialog (Day 2): pick a legal destination directory --------
- * IMPORTANT: this walks the tree with the Node API directly (children arrays)
- * instead of calling traversal_dfs_preorder(), because M4's traversal is still
- * a stub until Day 3-4. The UI must never depend on an unfinished module. ---- */
+/* -------- Move dialog: pick a legal destination directory --------
+ * Walks the children arrays directly to list candidate directories; the
+ * legality of the chosen destination is still enforced by ops_move(). ---- */
 static int collect_dirs_rec(Node *n, Node *skip, GPtrArray *out)
 {
     if (n->type == NODE_DIR && n != skip)
