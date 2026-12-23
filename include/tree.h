@@ -1,26 +1,10 @@
-#ifndef TREE_H
-#define TREE_H
-
+/* tree.h — M1 tree data structure (OWNER: Member 1)
+ * Implementation: tree.c. All declarations live in common.h (frozen contract);
+ * this header exists so each module has its .h as the project rules require. */
+#ifndef FSPA_TREE_H
+#define FSPA_TREE_H
 #include "common.h"
-
-/* Tree lifecycle */
-FileTree  *tree_create(void);
-void       tree_destroy(FileTree *tree);
-
-/* Node creation, linking & cleanup */
-Node      *tree_create_node(FileTree *tree, const char *name, NodeType type);
-StatusCode tree_attach_child(Node *parent, Node *child);
-StatusCode tree_detach_child(Node *child);
-void       tree_free_subtree(FileTree *tree, Node *node);
-
-/* Lookups & path utilities */
-Node      *tree_find_child(const Node *parent, const char *name);
-Node      *tree_find_by_id(const FileTree *tree, int id);
-Node      *tree_find_by_path(const FileTree *tree, const char *path);
-StatusCode tree_get_path(const Node *node, char *out_buf, size_t buf_size);
-bool       tree_is_descendant(const Node *ancestor, const Node *node);
-
-/* Console visualization */
-void       tree_print(const FileTree *tree);
-
+/* M1: tree_create_node, tree_free, tree_attach, tree_detach,
+ *     tree_find_by_id, tree_find_child, tree_find_by_path,
+ *     tree_get_path, tree_count, tree_depth, tree_print  — see common.h */
 #endif
