@@ -1,253 +1,298 @@
-/* ============================================================================
- * tree.c — M1 TREE DATA STRUCTURE  (OWNER: Member 1)
- * ----------------------------------------------------------------------------
- * STARTER BASELINE — this file compiles and links from Day 1 so the whole team
- * can build the app against the contract immediately. Member 1 OWNS it: review
- * every line, extend the edge cases, and write tests/test_tree.c proving it.
- * It is intentionally minimal (no assertion hooks, no hash index, simple
- * sorted insert) — hardening it is part of the M1 deliverable.
- * ==========================================================================*/
-#include "common.h"
-
+#include "tree.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* ------------------------------------------------------------------------- */
-const char *fs_error_string(FSError err)
-{
-    switch (err) {
-    case FS_OK:                return "OK";
-    case FS_ERR_INVALID:       return "invalid argument";
-    case FS_ERR_EXISTS:        return "name already exists";
-    case FS_ERR_NOT_FOUND:     return "not found";
-    case FS_ERR_NO_SPACE:      return "no space / buffer too small";
-    case FS_ERR_IS_DESCENDANT: return "cannot move a directory into itself or its descendant";
-    case FS_ERR_NOT_DIR:       return "not a directory";
-    case FS_ERR_IS_DIR:        return "is a directory";
-    case FS_ERR_IO:            return "input/output error";
-    case FS_ERR_NOT_IMPLEMENTED: return "not implemented";
-    }
-    return "unknown error";
-}
-
-/* ------------------------------------------------------------------------- */
-static char *dup_str(const char *s)
-{
-    if (!s) return NULL;
-    size_t len = strlen(s);
-    char *copy = malloc(len + 1);
-    if (copy) memcpy(copy, s, len + 1);
-    return copy;
-}
-
-static void copy_who(char dst[FS_WHO_MAX], const char *src)
-{
-    if (!src) { dst[0] = '\0'; return; }
-    snprintf(dst, FS_WHO_MAX, "%s", src);
-}
-
-/* ------------------------------------------------------------------------- */
-Node *tree_create_node(const char *name, NodeType type,
-                       const char *owner, const char *group,
-                       int perm_owner, int perm_group, int perm_other)
-{
-    if (!name || !*name) return NULL;
-    if (perm_owner < 0 || perm_owner > 7 ||
-        perm_group < 0 || perm_group > 7 ||
-        perm_other < 0 || perm_other > 7) return NULL;
-
-    Node *n = calloc(1, sizeof *n);
-    if (!n) return NULL;
-
-    n->name = dup_str(name);
-    if (!n->name) { free(n); return NULL; }
-
-    n->type         = type;
-    n->parent       = NULL;
-    n->children     = NULL;
-    n->child_count  = 0;
-    n->child_capacity = 0;
-    n->perm_owner   = perm_owner;
-    n->perm_group   = perm_group;
-    n->perm_other   = perm_other;
-    n->size         = 0;
-    n->created      = n->modified = time(NULL);
-    copy_who(n->owner, owner ? owner : "root");
-    copy_who(n->group, group ? group : "root");
-
-    /* Ids must be unique even for detached nodes (M2 creates, M6 selects by id),
-       so a monotonic counter lives here. Ids are never reused. */
-    {
-        static int next_id = 1;
-        n->id = next_id++;
-    }
-    return n;
-}
-
-/* ------------------------------------------------------------------------- */
-void tree_free(Node *root)
-{
-    if (!root) return;
-    for (int i = 0; i < root->child_count; i++)
-        tree_free(root->children[i]);
-    free(root->children);
-    free(root->name);
-    free(root);
-}
-
-/* ------------------------------------------------------------------------- */
-FSError tree_attach(Node *parent, Node *child)
-{
-    if (!parent || !child) return FS_ERR_INVALID;
-    if (parent->type != NODE_DIR) return FS_ERR_NOT_DIR;
-    if (child->parent != NULL) return FS_ERR_INVALID; /* already attached   */
-    if (child == parent) return FS_ERR_IS_DESCENDANT;
-    if (tree_find_child(parent, child->name)) return FS_ERR_EXISTS;
-
-    if (parent->child_count == parent->child_capacity) {
-        int cap = parent->child_capacity ? parent->child_capacity * 2 : 4;
-        Node **grown = realloc(parent->children, (size_t)cap * sizeof *grown);
-        if (!grown) return FS_ERR_NO_SPACE;
-        parent->children = grown;
-        parent->child_capacity = cap;
+FileTree *tree_create(void) {
+    FileTree *tree = (FileTree *)malloc(sizeof(FileTree));
+    if (!tree) {
+        return NULL;
     }
 
-    /* sorted insert by name */
-    int pos = parent->child_count;
-    while (pos > 0 && strcmp(parent->children[pos - 1]->name, child->name) > 0)
-        pos--;
-    memmove(&parent->children[pos + 1], &parent->children[pos],
-            (size_t)(parent->child_count - pos) * sizeof parent->children[0]);
+    tree->next_id = 1;
+    tree->node_count = 0;
+    tree->root = tree_create_node(tree, "/", NODE_DIR);
+    if (!tree->root) {
+        free(tree);
+        return NULL;
+    }
 
-    parent->children[pos] = child;
-    parent->child_count++;
+    return tree;
+}
+
+void tree_destroy(FileTree *tree) {
+    if (!tree) {
+        return;
+    }
+    tree_free_subtree(tree, tree->root);
+    free(tree);
+}
+
+Node *tree_create_node(FileTree *tree, const char *name, NodeType type) {
+    if (!tree || !name || name[0] == '\0' || strlen(name) >= MAX_NAME_LEN) {
+        return NULL;
+    }
+
+    Node *node = (Node *)calloc(1, sizeof(Node));
+    if (!node) {
+        return NULL;
+    }
+
+    node->id = tree->next_id++;
+    strncpy(node->name, name, MAX_NAME_LEN - 1);
+    node->name[MAX_NAME_LEN - 1] = '\0';
+    node->type = type;
+    node->size = 0;
+
+    strncpy(node->owner, "root", MAX_OWNER_LEN - 1);
+    strncpy(node->group, "root", MAX_OWNER_LEN - 1);
+
+    if (type == NODE_DIR) {
+        node->perm_owner = 7;
+        node->perm_group = 5;
+        node->perm_other = 5;
+    } else {
+        node->perm_owner = 6;
+        node->perm_group = 4;
+        node->perm_other = 4;
+    }
+
+    node->parent = NULL;
+    node->first_child = NULL;
+    node->next_sibling = NULL;
+
+    tree->node_count++;
+    return node;
+}
+
+StatusCode tree_attach_child(Node *parent, Node *child) {
+    if (!parent || !child) {
+        return ERR_NULL_ARG;
+    }
+    if (parent->type != NODE_DIR) {
+        return ERR_NOT_DIRECTORY;
+    }
+    if (child->parent != NULL) {
+        return ERR_INVALID_MOVE;
+    }
+    if (tree_find_child(parent, child->name) != NULL) {
+        return ERR_ALREADY_EXISTS;
+    }
+
     child->parent = parent;
-    parent->modified = time(NULL);
-    return FS_OK;
+    child->next_sibling = NULL;
+
+    if (parent->first_child == NULL) {
+        parent->first_child = child;
+    } else {
+        Node *curr = parent->first_child;
+        while (curr->next_sibling != NULL) {
+            curr = curr->next_sibling;
+        }
+        curr->next_sibling = child;
+    }
+
+    return STATUS_OK;
 }
 
-/* ------------------------------------------------------------------------- */
-FSError tree_detach(Node *child)
-{
-    if (!child || !child->parent) return FS_ERR_INVALID;
-    Node *p = child->parent;
-    for (int i = 0; i < p->child_count; i++) {
-        if (p->children[i] == child) {
-            memmove(&p->children[i], &p->children[i + 1],
-                    (size_t)(p->child_count - i - 1) * sizeof p->children[0]);
-            p->child_count--;
-            child->parent = NULL;
-            p->modified = time(NULL);
-            return FS_OK;
+StatusCode tree_detach_child(Node *child) {
+    if (!child) {
+        return ERR_NULL_ARG;
+    }
+    if (child->parent == NULL) {
+        return ERR_PROTECTED_ROOT;
+    }
+
+    Node *parent = child->parent;
+    if (parent->first_child == child) {
+        parent->first_child = child->next_sibling;
+    } else {
+        Node *prev = parent->first_child;
+        while (prev != NULL && prev->next_sibling != child) {
+            prev = prev->next_sibling;
+        }
+        if (prev != NULL) {
+            prev->next_sibling = child->next_sibling;
         }
     }
-    return FS_ERR_NOT_FOUND; /* corrupted parent link */
+
+    child->parent = NULL;
+    child->next_sibling = NULL;
+    return STATUS_OK;
 }
 
-/* ------------------------------------------------------------------------- */
-Node *tree_find_by_id(Node *root, int id)
-{
-    if (!root) return NULL;
-    if (root->id == id) return root;
-    for (int i = 0; i < root->child_count; i++) {
-        Node *hit = tree_find_by_id(root->children[i], id);
-        if (hit) return hit;
+void tree_free_subtree(FileTree *tree, Node *node) {
+    if (!node) {
+        return;
+    }
+
+    Node *curr = node->first_child;
+    while (curr != NULL) {
+        Node *next = curr->next_sibling;
+        tree_free_subtree(tree, curr);
+        curr = next;
+    }
+
+    if (tree && tree->node_count > 0) {
+        tree->node_count--;
+    }
+    free(node);
+}
+
+Node *tree_find_child(const Node *parent, const char *name) {
+    if (!parent || !name || parent->type != NODE_DIR) {
+        return NULL;
+    }
+
+    Node *curr = parent->first_child;
+    while (curr != NULL) {
+        if (strcmp(curr->name, name) == 0) {
+            return curr;
+        }
+        curr = curr->next_sibling;
     }
     return NULL;
 }
 
-Node *tree_find_child(Node *parent, const char *name)
-{
-    if (!parent || !name || parent->type != NODE_DIR) return NULL;
-    for (int i = 0; i < parent->child_count; i++)
-        if (strcmp(parent->children[i]->name, name) == 0)
-            return parent->children[i];
-    return NULL;
-}
-
-Node *tree_find_by_path(Node *root, const char *path)
-{
-    if (!root || !path || path[0] != '/') return NULL;
-
-    Node *cur = root;
-    const char *p = path;
-    while (*p == '/') p++;
-
-    char seg[FS_NAME_MAX];
-    while (*p) {
-        size_t i = 0;
-        while (p[i] && p[i] != '/') i++;
-        if (i == 0 || i >= sizeof seg) return NULL;
-        memcpy(seg, p, i);
-        seg[i] = '\0';
-        cur = tree_find_child(cur, seg);
-        if (!cur) return NULL;
-        p += i;
-        while (*p == '/') p++;
+static Node *find_by_id_recursive(const Node *node, int id) {
+    if (!node) {
+        return NULL;
     }
-    return cur;
-}
-
-/* ------------------------------------------------------------------------- */
-FSError tree_get_path(const Node *node, char *buf, size_t buf_size)
-{
-    if (!node || !buf || buf_size == 0) return FS_ERR_INVALID;
-    if (!node->parent) {                   /* root */
-        if (buf_size < 2) return FS_ERR_NO_SPACE;
-        buf[0] = '/';
-        buf[1] = '\0';
-        return FS_OK;
+    if (node->id == id) {
+        return (Node *)node;
     }
 
-    size_t need = 0;                       /* one "/name" per component */
-    for (const Node *n = node; n->parent; n = n->parent)
-        need += strlen(n->name) + 1;
-    if (need + 1 > buf_size) return FS_ERR_NO_SPACE;
-
-    size_t pos = need;                     /* index of the NUL */
-    buf[pos] = '\0';
-    for (const Node *n = node; n->parent; n = n->parent) {
-        size_t len = strlen(n->name);
-        pos -= len;
-        memcpy(buf + pos, n->name, len);
-        pos -= 1;
-        buf[pos] = '/';
+    Node *found = find_by_id_recursive(node->first_child, id);
+    if (found) {
+        return found;
     }
-    return FS_OK;
+    return find_by_id_recursive(node->next_sibling, id);
 }
 
-/* ------------------------------------------------------------------------- */
-int tree_count(const Node *root)
-{
-    if (!root) return 0;
-    int total = 1;
-    for (int i = 0; i < root->child_count; i++)
-        total += tree_count(root->children[i]);
-    return total;
-}
-
-int tree_depth(const Node *root)
-{
-    if (!root) return -1;                  /* empty tree                 */
-    int deepest = -1;                      /* leaf: no children          */
-    for (int i = 0; i < root->child_count; i++) {
-        int d = tree_depth(root->children[i]);
-        if (d > deepest) deepest = d;
+Node *tree_find_by_id(const FileTree *tree, int id) {
+    if (!tree || !tree->root) {
+        return NULL;
     }
-    return deepest + 1;                    /* root alone = 0 edges       */
+    return find_by_id_recursive(tree->root, id);
 }
 
-/* ------------------------------------------------------------------------- */
-void tree_print(const Node *root, int indent)
-{
-    if (!root) return;
-    for (int i = 0; i < indent; i++) fputs("  ", stdout);
-    printf("%s %s [id=%d owner=%s:%s perms=%d%d%d]\n",
-           root->type == NODE_DIR ? "d" : "-",
-           root->name, root->id,
-           root->owner, root->group,
-           root->perm_owner, root->perm_group, root->perm_other);
-    for (int i = 0; i < root->child_count; i++)
-        tree_print(root->children[i], indent + 1);
+Node *tree_find_by_path(const FileTree *tree, const char *path) {
+    if (!tree || !tree->root || !path || path[0] != '/') {
+        return NULL;
+    }
+    if (strcmp(path, "/") == 0) {
+        return tree->root;
+    }
+
+    size_t len = strlen(path);
+    if (len >= MAX_PATH_LEN) {
+        return NULL;
+    }
+
+    char path_copy[MAX_PATH_LEN];
+    strcpy(path_copy, path);
+
+    Node *curr = tree->root;
+    char *token = strtok(path_copy, "/");
+    while (token != NULL) {
+        if (curr->type != NODE_DIR) {
+            return NULL;
+        }
+        curr = tree_find_child(curr, token);
+        if (!curr) {
+            return NULL;
+        }
+        token = strtok(NULL, "/");
+    }
+
+    return curr;
+}
+
+StatusCode tree_get_path(const Node *node, char *out_buf, size_t buf_size) {
+    if (!node || !out_buf) {
+        return ERR_NULL_ARG;
+    }
+    if (buf_size == 0) {
+        return ERR_BUFFER_TOO_SMALL;
+    }
+
+    if (node->parent == NULL) {
+        if (buf_size < 2) {
+            return ERR_BUFFER_TOO_SMALL;
+        }
+        strcpy(out_buf, "/");
+        return STATUS_OK;
+    }
+
+    const Node *chain[MAX_PATH_LEN / 2];
+    int depth = 0;
+    const Node *curr = node;
+
+    while (curr != NULL && curr->parent != NULL) {
+        if (depth >= (int)(MAX_PATH_LEN / 2)) {
+            return ERR_BUFFER_TOO_SMALL;
+        }
+        chain[depth++] = curr;
+        curr = curr->parent;
+    }
+
+    size_t pos = 0;
+    for (int i = depth - 1; i >= 0; i--) {
+        size_t name_len = strlen(chain[i]->name);
+        if (pos + 1 + name_len >= buf_size) {
+            out_buf[0] = '\0';
+            return ERR_BUFFER_TOO_SMALL;
+        }
+        out_buf[pos++] = '/';
+        memcpy(out_buf + pos, chain[i]->name, name_len);
+        pos += name_len;
+    }
+    out_buf[pos] = '\0';
+
+    return STATUS_OK;
+}
+
+bool tree_is_descendant(const Node *ancestor, const Node *node) {
+    if (!ancestor || !node) {
+        return false;
+    }
+
+    const Node *curr = node;
+    while (curr != NULL) {
+        if (curr == ancestor) {
+            return true;
+        }
+        curr = curr->parent;
+    }
+    return false;
+}
+
+static void print_recursive(const Node *node, int depth) {
+    if (!node) {
+        return;
+    }
+
+    for (int i = 0; i < depth; i++) {
+        printf("  ");
+    }
+    printf("%s %s (id=%d, %d%d%d, %s:%s)\n",
+           node->type == NODE_DIR ? "[DIR]" : "[FILE]",
+           node->name,
+           node->id,
+           node->perm_owner,
+           node->perm_group,
+           node->perm_other,
+           node->owner,
+           node->group);
+
+    print_recursive(node->first_child, depth + 1);
+    print_recursive(node->next_sibling, depth);
+}
+
+void tree_print(const FileTree *tree) {
+    if (!tree || !tree->root) {
+        printf("(empty tree)\n");
+        return;
+    }
+    print_recursive(tree->root, 0);
 }
