@@ -1,7 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
-#include "common.h"
+#include "tree.h"
+#include "traversal.h"
 
 #define REPS      2000   /* one run is too fast to measure */
 #define WIDE_DIRS 10

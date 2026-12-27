@@ -3,7 +3,8 @@
  * test_audit.c — M5 SECURITY AUDIT TESTS
  * ==========================================================================*/
 
-#include "common.h"
+#include "audit.h"
+#include "tree.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

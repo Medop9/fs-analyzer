@@ -8,7 +8,13 @@
  * ==========================================================================*/
 #include "common.h"
 #include "gui.h"
+#include "tree.h"
+#include "operations.h"
+#include "permissions.h"
+#include "traversal.h"
+#include "audit.h"
 #include "dataset.h"
+#include "persistence.h"
 
 #include <gtk/gtk.h>
 #include <stdarg.h>

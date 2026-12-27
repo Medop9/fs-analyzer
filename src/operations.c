@@ -3,7 +3,8 @@
  * Owner: Member 2
  */
 
-#include "common.h"
+#include "operations.h"
+#include "tree.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>

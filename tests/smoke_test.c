@@ -8,7 +8,14 @@
  * Everyone runs `make test` before pushing. If this breaks, the contract is
  * broken — fix it before anything else.
  * ==========================================================================*/
-#include "common.h"
+#include "tree.h"
+#include "operations.h"
+#include "permissions.h"
+#include "queue.h"
+#include "traversal.h"
+#include "audit.h"
+#include "dataset.h"
+#include "persistence.h"
 
 #include <stdio.h>
 #include <string.h>

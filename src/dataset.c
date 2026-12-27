@@ -7,8 +7,8 @@
  *   SHAPE_RANDOM       : mixture, random existing directory chosen per node
  * Name clashes are resolved by attach_unique() with a numeric suffix.
  * ==========================================================================*/
-#include "common.h"
 #include "dataset.h"
+#include "tree.h"
 
 #include <stdio.h>
 #include <stdlib.h>

@@ -8,7 +8,8 @@
  *   Nodes are written in BFS order (parents before children), so loading is a
  *   single pass: each line's parent is found by path in the tree built so far.
  * ==========================================================================*/
-#include "common.h"
+#include "persistence.h"
+#include "tree.h"
 
 #include <stdio.h>
 #include <stdlib.h>
