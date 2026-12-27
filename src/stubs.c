@@ -1,10 +1,8 @@
 /* ============================================================================
- * temp_stubs.c — TEMPORARY stub implementations (OWNER: Member 6)
+ * stubs.c — optional demo stubs for M2-M5  (OWNER: Member 6)
  * ----------------------------------------------------------------------------
- * Compiled ONLY while `GUI_STUBS=1` so the GUI can be built and tested before
- * the real modules land (the "never blocked" strategy). Delete this file from
- * the build the moment a module goes real: flip GUI_STUBS=0 in the Makefile
- * and fix whatever stops linking — that list IS your integration checklist.
+ * Compiled ONLY by `make demo` to build fspa-demo. The real application
+ * (fspa) links the real M2-M5 modules and never uses this file.
  *
  * Rules:
  *   - Same signatures as the module headers, no exceptions.
