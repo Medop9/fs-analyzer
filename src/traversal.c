@@ -1,7 +1,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "common.h"
+#include "traversal.h"
+#include "queue.h"
+#include "tree.h"
 
 #define VISIT_START_CAPACITY 16
 #define PATH_BUF_SIZE        4096

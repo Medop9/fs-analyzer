@@ -1,5 +1,5 @@
 #include <stdlib.h>
-#include "common.h"
+#include "queue.h"
 
 #define QUEUE_START_CAPACITY 16
 

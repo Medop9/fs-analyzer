@@ -14,8 +14,9 @@ and lets the user inspect it:
 - save and load the simulated tree (`.fspa` text format)
 
 Everything lives in memory in one shared `Node` tree; the program never
-changes real files. All state is described by the frozen contract in
-`include/common.h`.
+changes real files. Shared types and constants live in `include/common.h`;
+each module declares its own public API in its module header (for example
+`include/tree.h`, `include/permissions.h`, `include/traversal.h`).
 
 ## Build and run (Linux — Kali / Ubuntu)
 
@@ -40,15 +41,17 @@ compiled directly with `gcc -std=c11 -Wall -Wextra -Iinclude ...`
 
 | Member | Files | Responsibility |
 |---|---|---|
-| M1 | `src/tree.c` | `Node` tree storage: create/attach/detach, lookup by id/name/path, path building, count, depth |
-| M2 | `src/operations.c` | User operations: add, delete subtree, rename, move (cycle check), deep copy with fresh ids |
-| M3 | `src/permissions.c` | Octal parsing, `rwx` formatting, effective permission resolution, set/toggle bits |
-| M4 | `src/queue.c`, `src/traversal.c` | Ring-buffer FIFO queue; BFS, DFS preorder/postorder; visit-list formatting |
-| M5 | `src/audit.c` | Security audit rules R1–R5, report counters, CSV/Markdown export |
-| M6 | `src/main.c`, `src/gui.c`, `src/dataset.c`, `src/persistence.c`, `include/common.h`, `Makefile` | Contract, GTK interface, dataset generation, save/load, build/test integration |
+| M1 | `src/tree.c`, `include/tree.h` | `Node` tree storage: create/attach/detach, lookup by id/name/path, path building, count, depth |
+| M2 | `src/operations.c`, `include/operations.h` | User operations: add, delete subtree, rename, move (cycle check), deep copy with fresh ids |
+| M3 | `src/permissions.c`, `include/permissions.h` | Octal parsing, `rwx` formatting, effective permission resolution, set/toggle bits |
+| M4 | `src/queue.c`, `src/traversal.c`, `include/queue.h`, `include/traversal.h` | Ring-buffer FIFO queue; BFS, DFS preorder/postorder; visit-list formatting |
+| M5 | `src/audit.c`, `include/audit.h` | Security audit rules R1–R5, report counters, CSV/Markdown export |
+| M6 | `src/main.c`, `src/gui.c`, `src/dataset.c`, `src/persistence.c`, `include/common.h`, `include/gui.h`, `include/dataset.h`, `include/persistence.h`, `Makefile` | Shared types, GTK interface, dataset generation, save/load, build/test integration |
 
 Each member owns exactly the listed files; `include/common.h` is edited only
-by M6. Documentation: `docs/AUDIT_RULES.md` (audit rules and fixture),
+by M6. Every module header includes `common.h` and declares that module's
+public functions and module-specific structs; `.c` files include their own
+header plus the headers of modules they call. Documentation: `docs/AUDIT_RULES.md` (audit rules and fixture),
 `docs/SAVE_FORMAT.md` (save and export formats), `docs/TASKS.md` (checklists).
 
 ## Audit rules (summary)

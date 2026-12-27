@@ -7,10 +7,16 @@
  * and fix whatever stops linking — that list IS your integration checklist.
  *
  * Rules:
- *   - Same signatures as common.h, no exceptions.
+ *   - Same signatures as the module headers, no exceptions.
  *   - Behaviour good enough that every button does something visible.
  * ==========================================================================*/
 #include "common.h"
+#include "tree.h"
+#include "operations.h"
+#include "permissions.h"
+#include "queue.h"
+#include "traversal.h"
+#include "audit.h"
 
 #include <stdio.h>
 #include <stdlib.h>

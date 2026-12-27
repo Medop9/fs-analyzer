@@ -7,7 +7,7 @@
  * It is intentionally minimal (no assertion hooks, no hash index, simple
  * sorted insert) — hardening it is part of the M1 deliverable.
  * ==========================================================================*/
-#include "common.h"
+#include "tree.h"
 
 #include <stdio.h>
 #include <stdlib.h>

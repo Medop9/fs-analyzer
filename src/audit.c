@@ -5,7 +5,9 @@
  * Security audit rules R1-R5, report management and CSV/Markdown export.
  * ==========================================================================*/
 
-#include "common.h"
+#include "audit.h"
+#include "permissions.h"
+#include "tree.h"
 
 #include <stdio.h>
 #include <stdlib.h>
