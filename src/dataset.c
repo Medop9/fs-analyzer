@@ -29,18 +29,31 @@ static const char *FILE_NAMES[] = { "notes.txt", "report.pdf", "id_rsa",
                                     "data.csv", "image.png", "passwd",
                                     "makefile", "app.log" };
 
-/* Squeeze a node into the tree; tries numbered variants on name clash. */
+/* Attach a node under parent; on a name clash, try numbered variants.
+ * Consumes (frees) the node if it cannot be attached. */
 static int attach_unique(Node *parent, Node *node, int salt)
 {
-    if (tree_attach(parent, node) == FS_OK) return 1;
+    FSError err = tree_attach(parent, node);
+    if (err == FS_OK) return 1;
+    if (err != FS_ERR_EXISTS) {
+        tree_free(node);
+        return 0;
+    }
+
     char alt[FS_NAME_MAX];
     for (int k = 1; k < 50; k++) {
         snprintf(alt, sizeof alt, "%s_%d", node->name, salt + k);
         char *copy = dup_name(alt);
-        if (!copy) return 0;
+        if (!copy) {
+            tree_free(node);
+            return 0;
+        }
         free(node->name);
         node->name = copy;
-        if (tree_attach(parent, node) == FS_OK) return 1;
+
+        err = tree_attach(parent, node);
+        if (err == FS_OK) return 1;
+        if (err != FS_ERR_EXISTS) break;
     }
     tree_free(node);
     return 0;
@@ -50,6 +63,10 @@ FSError dataset_generate(Node *root, int node_count, DatasetShape shape,
                          unsigned seed)
 {
     if (!root || root->type != NODE_DIR || node_count < 1)
+        return FS_ERR_INVALID;
+    if (shape != SHAPE_SHALLOW_WIDE &&
+        shape != SHAPE_DEEP_NARROW &&
+        shape != SHAPE_RANDOM)
         return FS_ERR_INVALID;
 
     srand(seed);
@@ -95,8 +112,8 @@ FSError dataset_generate(Node *root, int node_count, DatasetShape shape,
             }
             cur = d;
         }
-    } else {
-        /* SHAPE_RANDOM: pick a random existing directory for each new node.
+    } else if (shape == SHAPE_RANDOM) {
+        /* Pick a random existing directory for each new node.
          * Uses a growable dir list (NOT a stack) so the walk cannot die early
          * when the first few children happen to be files. */
         Node **dirs = malloc((size_t)node_count * sizeof *dirs);

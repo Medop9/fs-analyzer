@@ -132,9 +132,9 @@ static int valid_size(const char *s)
 }
 
 /* --------------------------------------------------------------------------
- * Load a tree from a save file. Root is created fresh; *root_out owned by
- * caller. Any malformed line or attach failure frees partial state and
- * returns FS_ERR_IO.
+ * Load a tree from a save file. Root is created fresh; *root_out is owned by
+ * the caller and must be freed with tree_free(). Any malformed line or attach
+ * failure frees partial state and returns an error.
  * --------------------------------------------------------------------------*/
 FSError storage_load(Node **root_out, const char *filepath)
 {
@@ -148,8 +148,9 @@ FSError storage_load(Node **root_out, const char *filepath)
 
     char line[FS_PATH_MAX + 512];
     Node *root = NULL;
+    FSError err = FS_OK;
 
-    while (fgets(line, sizeof line, f)) {
+    while (err == FS_OK && fgets(line, sizeof line, f)) {
         size_t len = strlen(line);
         while (len && (line[len - 1] == '\n' || line[len - 1] == '\r'))
             line[--len] = '\0';
@@ -158,9 +159,8 @@ FSError storage_load(Node **root_out, const char *filepath)
 
         char *fields[8];
         if (split_fields(line, fields) != 8) {
-            fclose(f);
-            tree_free(root);
-            return FS_ERR_IO;
+            err = FS_ERR_IO;
+            break;
         }
 
         const char *path = fields[0];
@@ -172,17 +172,15 @@ FSError storage_load(Node **root_out, const char *filepath)
             !valid_perm(fields[5]) ||
             !valid_perm(fields[6]) ||
             !valid_size(fields[7])) {
-            fclose(f);
-            tree_free(root);
-            return FS_ERR_IO;
+            err = FS_ERR_IO;
+            break;
         }
 
         char *endp = NULL;
         unsigned long size = strtoul(fields[7], &endp, 10);
         if (!endp || *endp != '\0') {
-            fclose(f);
-            tree_free(root);
-            return FS_ERR_IO;
+            err = FS_ERR_IO;
+            break;
         }
 
         int po = fields[4][0] - '0';
@@ -192,23 +190,22 @@ FSError storage_load(Node **root_out, const char *filepath)
 
         if (!root) {
             if (strcmp(path, "/") != 0 || ntype != NODE_DIR) {
-                fclose(f);
-                return FS_ERR_IO;
+                err = FS_ERR_IO;
+                break;
             }
             root = tree_create_node("/", NODE_DIR, fields[2], fields[3],
                                     po, pg, pw);
             if (!root) {
-                fclose(f);
-                return FS_ERR_NO_SPACE;
+                err = FS_ERR_NO_SPACE;
+                break;
             }
             continue;
         }
 
         const char *slash = strrchr(path, '/');
         if (!slash || slash[1] == '\0') {
-            fclose(f);
-            tree_free(root);
-            return FS_ERR_IO;
+            err = FS_ERR_IO;
+            break;
         }
         const char *name = slash + 1;
 
@@ -222,37 +219,36 @@ FSError storage_load(Node **root_out, const char *filepath)
 
         Node *parent = tree_find_by_path(root, parent_path);
         if (!parent || parent->type != NODE_DIR) {
-            fclose(f);
-            tree_free(root);
-            return FS_ERR_IO;
+            err = FS_ERR_IO;
+            break;
         }
 
         Node *n = tree_create_node(name, ntype, fields[2], fields[3],
                                    po, pg, pw);
         if (!n) {
-            fclose(f);
-            tree_free(root);
-            return FS_ERR_NO_SPACE;
+            err = FS_ERR_NO_SPACE;
+            break;
         }
         n->size = (size_t)size;
 
         if (tree_attach(parent, n) != FS_OK) {
             tree_free(n);
-            fclose(f);
-            tree_free(root);
-            return FS_ERR_IO;
+            err = FS_ERR_IO;
+            break;
         }
     }
 
-    if (ferror(f)) {
-        fclose(f);
-        tree_free(root);
-        return FS_ERR_IO;
-    }
+    if (err == FS_OK && ferror(f))
+        err = FS_ERR_IO;
     fclose(f);
 
-    if (!root)
-        return FS_ERR_IO;
+    if (err == FS_OK && !root)
+        err = FS_ERR_IO;
+
+    if (err != FS_OK) {
+        tree_free(root);
+        return err;
+    }
 
     *root_out = root;
     return FS_OK;

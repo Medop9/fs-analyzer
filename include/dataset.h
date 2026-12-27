@@ -20,9 +20,9 @@ typedef enum {
 FSError dataset_generate(Node *root, int node_count, DatasetShape shape,
                          unsigned seed);
 
-/* Convenience wrapper: wipe the current tree, create a fresh "/" root and
- * generate `n` nodes with the given shape. Returns the new root or NULL.
- * (Used by the toolbar buttons; keeps gui.c free of pointer juggling.) */
+/* Convenience wrapper: create and return a brand-new tree with a fresh "/"
+ * root and `n` generated nodes. Returns NULL on failure; the caller owns the
+ * result (free it with tree_free). Used by the GUI Generate buttons. */
 Node *dataset_new_tree(int n, DatasetShape shape, unsigned seed);
 
 #endif /* FSPA_DATASET_H */
