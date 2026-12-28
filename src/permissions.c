@@ -5,7 +5,7 @@
  * Complete implementation of the shared permission contract.
  * ==========================================================================*/
 
-#include "common.h"
+#include "permissions.h"
 #include <string.h>
 
 /* ---------------------------------------------------------------------------

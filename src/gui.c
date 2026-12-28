@@ -1,14 +1,22 @@
 /* ============================================================================
- * gui.c — M6 GTK interface  (OWNER: Member 6)
- * DAY 2 VERSION — adds:
- *   (1) permission checkboxes (owner/group/other × r/w/x) replacing the octal
- *       text entry; preview line "644  rw-r--r--" updates live
- *   (2) "Move…" button with a destination picker (lists only legal dirs)
- * Everything else is unchanged from the Day-1 skeleton.
+ * gui.c — M6 GTK user interface  (OWNER: Member 6)
+ * ----------------------------------------------------------------------------
+ * Builds the FSPA window and connects its buttons to the module functions:
+ * tree view, metadata/permission editor, BFS/DFS tab, audit tab, dataset
+ * generation, save/load and name search.
+ *
+ * This file contains NO tree/permission/audit logic of its own: it displays
+ * the in-memory Node tree and calls the public APIs of M1-M5 and M6 helpers.
  * ==========================================================================*/
 #include "common.h"
 #include "gui.h"
+#include "tree.h"
+#include "operations.h"
+#include "permissions.h"
+#include "traversal.h"
+#include "audit.h"
 #include "dataset.h"
+#include "persistence.h"
 
 #include <gtk/gtk.h>
 #include <stdarg.h>
@@ -112,7 +120,7 @@ static void update_effective_label(App *app)
 }
 
 /* ---------------------------------------------------------------------------
- * 2b. PERMISSION-EDITING HELPERS (Day 2)
+ * 2b. PERMISSION-EDITING HELPERS
  * -------------------------------------------------------------------------*/
 static const int BIT_VAL[3] = { PERM_READ, PERM_WRITE, PERM_EXEC };
 
@@ -125,16 +133,7 @@ static int triplet_of(const Node *n, int who)
     }
 }
 
-/* "5" -> "r-x" (local copy so the editor works even while M3 is a stub) */
-static void bits_to_rwx(int bits, char out[4])
-{
-    out[0] = (bits & PERM_READ)  ? 'r' : '-';
-    out[1] = (bits & PERM_WRITE) ? 'w' : '-';
-    out[2] = (bits & PERM_EXEC)  ? 'x' : '-';
-    out[3] = '\0';
-}
-
-/* Read the 9 checkboxes -> "644  rw-r--r--" preview label. */
+/* Read the 9 checkboxes -> "644   rw-r--r--" preview label. */
 static void update_perm_preview(App *app)
 {
     if (!app->lbl_perm_preview) return;
@@ -143,12 +142,14 @@ static void update_perm_preview(App *app)
         for (int b = 0; b < 3; b++)
             if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(app->chk_perm[w][b])))
                 bits[w] |= BIT_VAL[b];
-    char a[4], b2[4], c[4];
-    bits_to_rwx(bits[0], a);
-    bits_to_rwx(bits[1], b2);
-    bits_to_rwx(bits[2], c);
+
+    char rwx[3][4];
+    for (int w = 0; w < 3; w++)
+        perm_format(bits[w], rwx[w]);
+
     char buf[48];
-    snprintf(buf, sizeof buf, "%d%d%d   %s%s%s", bits[0], bits[1], bits[2], a, b2, c);
+    snprintf(buf, sizeof buf, "%d%d%d   %s%s%s",
+             bits[0], bits[1], bits[2], rwx[0], rwx[1], rwx[2]);
     gtk_label_set_text(GTK_LABEL(app->lbl_perm_preview), buf);
 }
 
@@ -290,17 +291,15 @@ static void on_rename(GtkButton *b, gpointer data)
     set_status(app, "Renamed.");
 }
 
-/* -------- Move dialog (Day 2): pick a legal destination directory --------
- * IMPORTANT: this walks the tree with the Node API directly (children arrays)
- * instead of calling traversal_dfs_preorder(), because M4's traversal is still
- * a stub until Day 3-4. The UI must never depend on an unfinished module. ---- */
-static int collect_dirs_rec(Node *n, Node *skip, GPtrArray *out)
+/* -------- Move dialog: pick a legal destination directory --------
+ * Walks the children arrays directly to list candidate directories; the
+ * legality of the chosen destination is still enforced by ops_move(). ---- */
+static void collect_dirs_rec(Node *n, Node *skip, GPtrArray *out)
 {
     if (n->type == NODE_DIR && n != skip)
         g_ptr_array_add(out, n);
     for (int i = 0; i < n->child_count; i++)
         collect_dirs_rec(n->children[i], skip, out);
-    return 0;
 }
 
 /* 1 if `node` is `ancestor` or lies inside it. */
@@ -527,7 +526,7 @@ static void on_search_activate(GtkEntry *entry, gpointer data)
 }
 
 /* ---------------------------------------------------------------------------
- * DAY 3 — Save / Load buttons + generation timing
+ * SAVE / LOAD + DATASET GENERATION
  * -------------------------------------------------------------------------*/
 static void on_save(GtkButton *b, gpointer data)
 {

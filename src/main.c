@@ -1,9 +1,8 @@
 /* ============================================================================
  * main.c — application entry point  (OWNER: Member 6)
  * ----------------------------------------------------------------------------
- * Deliberately tiny: every real thing lives in gui.c, dataset.c, persistence.c.
- * Keeping main() dumb means the day you split gui.c into ui_*.c files, nothing
- * else has to change.
+ * The program starts here. All real work is delegated to ui_run() in gui.c,
+ * so main() stays a tiny entry point.
  * ==========================================================================*/
 #include "gui.h"
 

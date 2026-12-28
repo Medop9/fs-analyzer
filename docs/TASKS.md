@@ -9,11 +9,11 @@ You may **read** anything. You may **never** edit `include/common.h` (Member 6 o
 
 | Member | Branch | Files you own | Status today |
 |---|---|---|---|
-| **M1** | `member1-tree` | `src/tree.c` | ✅ baseline works — review, harden, write `tests/test_tree.c` |
-| **M2** | `member2-operations` | `src/operations.c` | 🔲 stub — implement 5 functions |
-| **M3** | `member3-permissions` | `src/permissions.c` | 🔲 stub — implement 10 functions |
-| **M4** | `member4-traversal` | `src/traversal.c`, `src/queue.c` | 🟡 queue works, BFS/DFS are stubs |
-| **M5** | `member5-audit` | `src/audit.c`, `docs/AUDIT_RULES.md` | 🔲 stub — implement 4 rules + export |
+| **M1** | `member1-tree` | `src/tree.c`, `include/tree.h` | ✅ baseline works — review, harden, write `tests/test_tree.c` |
+| **M2** | `member2-operations` | `src/operations.c`, `include/operations.h` | 🔲 stub — implement 5 functions |
+| **M3** | `member3-permissions` | `src/permissions.c`, `include/permissions.h` | 🔲 stub — implement 10 functions |
+| **M4** | `member4-traversal` | `src/traversal.c`, `src/queue.c`, `include/traversal.h`, `include/queue.h` | 🟡 queue works, BFS/DFS are stubs |
+| **M5** | `member5-audit` | `src/audit.c`, `docs/AUDIT_RULES.md`, `include/audit.h` | 🔲 stub — implement 4 rules + export |
 | **M6** | `member6-interface` | `src/main.c`, `src/gui.c`, `src/dataset.c`, `src/persistence.c`, `include/gui.h`, `include/dataset.h`, `include/persistence.h`, `Makefile`, `include/common.h` | ✅ UI + save/load done |
 
 **Nobody edits another member's `.c`.** If you find a bug in someone else's file, message them.
@@ -22,19 +22,21 @@ You may **read** anything. You may **never** edit `include/common.h` (Member 6 o
 
 ## The one rule that matters
 
-`include/common.h` contains **every function name and struct** the project uses.
-Your job = **write the body of the functions listed for you** in that file.
-The comments there say `OWNER: Member N`.
+`include/common.h` contains the **shared types and constants** (`Node`,
+`FSError`, limits, permission bits). Each module's public functions are
+declared in **that module's own header**:
 
-Look at `include/common.h` and find your section:
+- `include/tree.h` — M1 tree functions + `fs_error_string`
+- `include/operations.h` — M2 file/directory operations
+- `include/permissions.h` — M3 permission functions
+- `include/queue.h`, `include/traversal.h` — M4 queue + BFS/DFS functions
+- `include/audit.h` — M5 audit functions
+- `include/dataset.h`, `include/persistence.h`, `include/gui.h` — M6
 
-```
-/* ===========================================================================
- *  M1 — TREE DATA STRUCTURE  (tree.c)                        OWNER: Member 1
- * =========================================================================*/
-```
-
-Everything below that header is yours.
+Your job = **write the body of the functions declared in your module header**,
+in your `.c` file. The comments in the header describe each function and say
+`OWNER: Member N`. Each `.c` file includes its own module header plus the
+headers of modules whose functions it calls.
 
 ---
 

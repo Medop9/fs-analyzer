@@ -11,11 +11,14 @@ Repo (I created it): `<https://github.com/YOURNAME/fs-analyzer>`
 Branches to create: `member1-tree`, `member2-operations`, `member3-permissions`,
 `member4-traversal`, `member5-audit`, `member6-interface`.
 
-**1. `src/common.h` is the contract — frozen as of tonight.**
-It contains the `Node` struct and every function signature each module must implement
-(sections marked `OWNER: Member N`). Read your section, then your job is to fill in your
-`.c` file with exactly those signatures. If you need a change, message here first,
-I change that one file, everyone pulls. Nobody else edits `common.h`.
+**1. `include/common.h` holds the shared types — frozen as of tonight.**
+It contains the `Node` struct, error codes and shared constants. Each module's
+function signatures live in that module's own header (`include/tree.h`,
+`include/operations.h`, `include/permissions.h`, `include/queue.h`,
+`include/traversal.h`, `include/audit.h`, ...), marked `OWNER: Member N`.
+Read `common.h` and your module header, then fill in your `.c` file with
+exactly those signatures. If you need a change, message here first.
+Nobody edits `common.h` without M6.
 
 **2. Your files — nobody else touches them:**
 
@@ -36,7 +39,7 @@ make test        # must print: passed: 17 failed: 0
 make demo && ./build/fspa-demo   # the UI skeleton opens (mine, but yours must run too)
 git checkout -b memberN-<module>
 ```
-Then read `common.h` top to bottom and write your 3 questions here.
+Then read `common.h` and your module header top to bottom and write your 3 questions here.
 
 **4. The rules that save our week:**
 - Each `.c` file has one owner. Pull requests only touch your own files + your tests.

@@ -3,7 +3,8 @@
  * test_permissions.c — M3 PERMISSION MANAGEMENT TESTS
  * ==========================================================================*/
 
-#include "common.h"
+#include "permissions.h"
+#include "tree.h"
 #include <stdio.h>
 #include <string.h>
 
