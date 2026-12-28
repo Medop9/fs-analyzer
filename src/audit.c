@@ -1,10 +1,4 @@
 
-/* ============================================================================
- * audit.c — M5 SECURITY AUDIT  (OWNER: Member 5)
- * ----------------------------------------------------------------------------
- * Security audit rules R1-R5, report management and CSV/Markdown export.
- * ==========================================================================*/
-
 #include "audit.h"
 #include "permissions.h"
 #include "tree.h"
@@ -13,78 +7,35 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#include <limits.h>
+#include <time.h>
 
-/* --------------------------------------------------------------------------
- * Severity and rule names
- * --------------------------------------------------------------------------*/
+/* Temporary linked list */
+typedef struct FindingNode {
+    SecurityFinding finding;
+    struct FindingNode *next;
+} FindingNode;
 
-const char *audit_severity_string(Severity sev)
+/* Compare names without case sensitivity */
+static int same_name(const char *name1, const char *name2)
 {
-    switch (sev) {
-    case SEV_INFO:     return "INFO";
-    case SEV_LOW:      return "LOW";
-    case SEV_MEDIUM:   return "MEDIUM";
-    case SEV_HIGH:     return "HIGH";
-    case SEV_CRITICAL: return "CRITICAL";
-    default:           return "INFO";
-    }
-}
+    if (!name1 || !name2) return 0;
 
-const char *audit_rule_name(const char *rule_id)
-{
-    if (!rule_id)
-        return "";
-
-    if (strcmp(rule_id, "R1") == 0)
-        return "World-writable file";
-
-    if (strcmp(rule_id, "R2") == 0)
-        return "World-writable directory";
-
-    if (strcmp(rule_id, "R3") == 0)
-        return "Non-traversable directory";
-
-    if (strcmp(rule_id, "R4") == 0)
-        return "World-readable non-executable file";
-
-    if (strcmp(rule_id, "R5") == 0)
-        return "Sensitive name exposed";
-
-    return NULL;
-}
-
-/* --------------------------------------------------------------------------
- * Helper: case-insensitive string comparison
- * --------------------------------------------------------------------------*/
-
-static int same_name(const char *a, const char *b)
-{
-    if (!a || !b)
-        return 0;
-
-    while (*a && *b) {
-        if (tolower((unsigned char)*a) !=
-            tolower((unsigned char)*b))
+    while (*name1 && *name2) {
+        if (tolower((unsigned char)*name1) !=
+            tolower((unsigned char)*name2))
             return 0;
-
-        a++;
-        b++;
+        name1++;
+        name2++;
     }
-
-    return (*a == '\0' && *b == '\0');
+    return *name1 == '\0' && *name2 == '\0';
 }
 
-/* --------------------------------------------------------------------------
- * Helper: check whether a file or directory has a sensitive name
- * --------------------------------------------------------------------------*/
-
+/* Check sensitive filenames */
 static int is_sensitive_name(const char *name)
 {
-    size_t len;
+    int len;
 
-    if (!name)
-        return 0;
+    if (!name) return 0;
 
     if (same_name(name, "passwd") ||
         same_name(name, "shadow") ||
@@ -93,591 +44,372 @@ static int is_sensitive_name(const char *name)
         same_name(name, ".ssh"))
         return 1;
 
-    len = strlen(name);
+    len = (int)strlen(name);
 
-    if (len >= 4 &&
-        same_name(name + len - 4, ".key"))
-        return 1;
-
-    return 0;
+    return len >= 4 &&
+           name[len - 4] == '.' &&
+           tolower((unsigned char)name[len - 3]) == 'k' &&
+           tolower((unsigned char)name[len - 2]) == 'e' &&
+           tolower((unsigned char)name[len - 1]) == 'y';
 }
 
-/* --------------------------------------------------------------------------
- * Helper: increase the report storage capacity
- * --------------------------------------------------------------------------*/
-
-static int reserve_finding(AuditReport *report)
-{
-    SecurityFinding *new_items;
-    int new_capacity;
-
-    if (report->count < report->capacity)
-        return 1;
-
-    if (report->capacity > INT_MAX / 2)
-        return 0;
-
-    new_capacity = report->capacity * 2;
-
-    new_items = realloc(
-        report->items,
-        (size_t)new_capacity * sizeof(SecurityFinding)
-    );
-
-    if (!new_items)
-        return 0;
-
-    report->items = new_items;
-    report->capacity = new_capacity;
-
-    return 1;
-}
-
-/* --------------------------------------------------------------------------
- * Helper: add one finding to the report
- * --------------------------------------------------------------------------*/
-
+/* Add a finding to the linked list */
 static int add_finding(
-    AuditReport *report,
-    const Node *node,
-    const char *rule_id,
-    Severity severity,
-    int effective
-)
+    FindingNode **head, FindingNode **tail,
+    const Node *node, const char *rule_id,
+    Severity severity, int effective)
 {
-    SecurityFinding *finding;
+    FindingNode *item = malloc(sizeof(FindingNode));
+    const char *description;
 
-    if (!reserve_finding(report))
+    if (!item) return 0;
+
+    item->next = NULL;
+    item->finding.node_id = node->id;
+    item->finding.effective = effective;
+    item->finding.severity = severity;
+
+    snprintf(item->finding.rule_id,
+             sizeof(item->finding.rule_id), "%s", rule_id);
+
+    description = audit_rule_name(rule_id);
+    if (!description) description = "";
+
+    snprintf(item->finding.rule_desc,
+             sizeof(item->finding.rule_desc), "%s", description);
+
+    if (tree_get_path(node, item->finding.path,
+                      sizeof(item->finding.path)) != FS_OK) {
+        free(item);
         return 0;
+    }
 
-    finding = &report->items[report->count];
+    snprintf(item->finding.message,
+             sizeof(item->finding.message),
+             "Security rule %s violated", rule_id);
 
-    memset(finding, 0, sizeof *finding);
-
-    finding->node_id = node->id;
-    finding->effective = effective;
-    finding->severity = severity;
-
-    if (tree_get_path(node, finding->path,
-                      sizeof finding->path) != FS_OK)
-        return 0;
-
-    snprintf(finding->rule_id,
-             sizeof finding->rule_id,
-             "%s", rule_id);
-
-    snprintf(finding->rule_desc,
-             sizeof finding->rule_desc,
-             "%s", audit_rule_name(rule_id));
-
-    snprintf(finding->message,
-             sizeof finding->message,
-             "%.80s detected on %.90s",
-             audit_rule_name(rule_id),
-             finding->path);
-
-    report->count++;
-
-    switch (severity) {
-    case SEV_CRITICAL:
-        report->critical_count++;
-        break;
-
-    case SEV_HIGH:
-        report->high_count++;
-        break;
-
-    case SEV_MEDIUM:
-        report->medium_count++;
-        break;
-
-    case SEV_LOW:
-        report->low_count++;
-        break;
-
-    case SEV_INFO:
-        report->info_count++;
-        break;
-
-    default:
-        break;
+    if (!*head)
+        *head = *tail = item;
+    else {
+        (*tail)->next = item;
+        *tail = item;
     }
 
     return 1;
 }
 
-/* --------------------------------------------------------------------------
- * Helper: apply R1-R5 to one node
- *
- * Priority:
- * R5 -> R1 -> R2 -> R3 -> R4
- *
- * Only one finding is generated per node.
- * --------------------------------------------------------------------------*/
-
+/* Apply security rules R1-R5 */
 static int audit_node(
-    AuditReport *report,
-    const Node *node,
-    const char *user,
-    const char *group
-)
+    const Node *node, const char *user, const char *group,
+    FindingNode **head, FindingNode **tail)
 {
-    int effective;
+    int effective = perm_effective(node, user, group);
 
-    effective = perm_effective(node, user, group);
-
-    /* R5: sensitive name readable by group or others */
-    if (is_sensitive_name(node->name) &&
-        ((node->perm_group & PERM_READ) ||
-         (node->perm_other & PERM_READ))) {
-
-        return add_finding(
-            report, node, "R5", SEV_CRITICAL, effective
-        );
-    }
-
-    /* R1: world-writable file */
     if (node->type == NODE_FILE &&
-        (node->perm_other & PERM_WRITE)) {
+        is_sensitive_name(node->name) &&
+        ((node->perm_group & PERM_READ) ||
+         (node->perm_other & PERM_READ)))
+        return add_finding(head, tail, node, "R5",
+                           SEV_CRITICAL, effective);
 
-        return add_finding(
-            report, node, "R1", SEV_HIGH, effective
-        );
-    }
+    if (node->type == NODE_FILE &&
+        (node->perm_other & PERM_WRITE))
+        return add_finding(head, tail, node, "R1",
+                           SEV_HIGH, effective);
 
-    /* R2: world-writable directory */
     if (node->type == NODE_DIR &&
-        (node->perm_other & PERM_WRITE)) {
+        (node->perm_other & PERM_WRITE))
+        return add_finding(head, tail, node, "R2",
+                           SEV_HIGH, effective);
 
-        return add_finding(
-            report, node, "R2", SEV_HIGH, effective
-        );
-    }
-
-    /* R3: directory without owner execute permission */
     if (node->type == NODE_DIR &&
-        !(node->perm_owner & PERM_EXEC)) {
+        !(node->perm_owner & PERM_EXEC))
+        return add_finding(head, tail, node, "R3",
+                           SEV_MEDIUM, effective);
 
-        return add_finding(
-            report, node, "R3", SEV_MEDIUM, effective
-        );
-    }
-
-    /* R4: file without owner execute but readable by others */
     if (node->type == NODE_FILE &&
         !(node->perm_owner & PERM_EXEC) &&
-        (node->perm_other & PERM_READ)) {
-
-        return add_finding(
-            report, node, "R4", SEV_LOW, effective
-        );
-    }
+        (node->perm_other & PERM_READ))
+        return add_finding(head, tail, node, "R4",
+                           SEV_LOW, effective);
 
     return 1;
 }
 
-/* --------------------------------------------------------------------------
- * Helper: recursively audit the tree
- * --------------------------------------------------------------------------*/
-
+/* Recursively traverse the tree */
 static int audit_tree(
-    AuditReport *report,
-    const Node *node,
-    const char *user,
-    const char *group
-)
+    const Node *node, const char *user, const char *group,
+    FindingNode **head, FindingNode **tail)
 {
     int i;
 
-    if (!node)
-        return 1;
+    if (!node) return 1;
 
-    if (!audit_node(report, node, user, group))
+    if (!audit_node(node, user, group, head, tail))
         return 0;
 
-    for (i = 0; i < node->child_count; i++) {
-        if (!audit_tree(
-                report,
-                node->children[i],
-                user,
-                group))
+    for (i = 0; i < node->child_count; i++)
+        if (!audit_tree(node->children[i], user, group,
+                        head, tail))
             return 0;
-    }
 
     return 1;
 }
 
-/* --------------------------------------------------------------------------
- * Run the security audit
- * --------------------------------------------------------------------------*/
+/* Free temporary linked list */
+static void free_finding_list(FindingNode *head)
+{
+    FindingNode *next;
 
-AuditReport *audit_run(
-    const Node *root,
-    const char *user,
-    const char *group
-)
+    while (head) {
+        next = head->next;
+        free(head);
+        head = next;
+    }
+}
+
+/* Count findings by severity */
+static void count_severity(AuditReport *report, Severity severity)
+{
+    switch (severity) {
+        case SEV_CRITICAL: report->critical_count++; break;
+        case SEV_HIGH:     report->high_count++; break;
+        case SEV_MEDIUM:   report->medium_count++; break;
+        case SEV_LOW:      report->low_count++; break;
+        case SEV_INFO:     report->info_count++; break;
+        default: break;
+    }
+}
+
+/* Tree -> Linked List -> Array */
+AuditReport *audit_run(const Node *root, const char *user,
+                       const char *group)
 {
     AuditReport *report;
+    FindingNode *head = NULL, *tail = NULL, *current;
+    int count = 0, i = 0;
 
-    if (!root)
-        return NULL;
+    if (!root) return NULL;
 
-    report = calloc(1, sizeof *report);
+    report = calloc(1, sizeof(AuditReport));
+    if (!report) return NULL;
 
-    if (!report)
-        return NULL;
+    snprintf(report->audit_user, sizeof(report->audit_user),
+             "%s", (!user || !user[0]) ? "auditor" : user);
 
-    report->capacity = 16;
+    snprintf(report->audit_group, sizeof(report->audit_group),
+             "%s", (!group || !group[0]) ? "users" : group);
 
-    report->items = calloc(
-        (size_t)report->capacity,
-        sizeof(SecurityFinding)
-    );
+    report->generated = time(NULL);
 
-    if (!report->items) {
+    if (!audit_tree(root, report->audit_user, report->audit_group,
+                    &head, &tail)) {
+        free_finding_list(head);
         free(report);
         return NULL;
     }
 
-    snprintf(
-        report->audit_user,
-        sizeof report->audit_user,
-        "%s",
-        (user && user[0]) ? user : "auditor"
-    );
+    for (current = head; current; current = current->next)
+        count++;
 
-    snprintf(
-        report->audit_group,
-        sizeof report->audit_group,
-        "%s",
-        (group && group[0]) ? group : "users"
-    );
+    report->count = report->capacity = count;
 
-    report->generated = time(NULL);
+    if (count > 0) {
+        report->items = malloc(count * sizeof(SecurityFinding));
 
-    if (!audit_tree(
-            report,
-            root,
-            report->audit_user,
-            report->audit_group)) {
-
-        audit_report_free(report);
-        return NULL;
+        if (!report->items) {
+            free_finding_list(head);
+            free(report);
+            return NULL;
+        }
     }
 
+    for (current = head; current; current = current->next) {
+        report->items[i++] = current->finding;
+        count_severity(report, current->finding.severity);
+    }
+
+    free_finding_list(head);
     return report;
 }
 
-/* --------------------------------------------------------------------------
- * Free an audit report
- * --------------------------------------------------------------------------*/
-
+/* Free final report */
 void audit_report_free(AuditReport *report)
 {
-    if (!report)
-        return;
-
+    if (!report) return;
     free(report->items);
     free(report);
 }
 
-/* --------------------------------------------------------------------------
- * Helper: check file extension
- * --------------------------------------------------------------------------*/
-
+/* Check file extension */
 static int has_extension(const char *filepath, const char *extension)
 {
-    size_t path_len;
-    size_t ext_len;
+    int len, ext_len;
 
-    if (!filepath || !extension)
-        return 0;
+    if (!filepath || !extension) return 0;
 
-    path_len = strlen(filepath);
-    ext_len = strlen(extension);
+    len = (int)strlen(filepath);
+    ext_len = (int)strlen(extension);
 
-    if (path_len < ext_len)
-        return 0;
+    if (len < ext_len) return 0;
 
-    return same_name(
-        filepath + path_len - ext_len,
-        extension
-    );
+    return same_name(filepath + len - ext_len, extension);
 }
 
-/* --------------------------------------------------------------------------
- * Helper: write one CSV field safely
- * --------------------------------------------------------------------------*/
-
+/* Write CSV field with escaping */
 static int csv_field(FILE *file, const char *value)
 {
-    const char *p;
-    int quote = 0;
+    int i, quotes = 0;
 
-    if (!value)
-        value = "";
+    if (!file || !value) return 0;
 
-    for (p = value; *p; p++) {
-        if (*p == ',' || *p == '"' ||
-            *p == '\n' || *p == '\r') {
-            quote = 1;
+    for (i = 0; value[i]; i++)
+        if (value[i] == ',' || value[i] == '"' ||
+            value[i] == '\n' || value[i] == '\r') {
+            quotes = 1;
             break;
         }
+
+    if (quotes && fputc('"', file) == EOF) return 0;
+
+    for (i = 0; value[i]; i++) {
+        if (value[i] == '"' && fputc('"', file) == EOF)
+            return 0;
+        if (fputc(value[i], file) == EOF) return 0;
     }
 
-    if (quote && fputc('"', file) == EOF)
-        return 0;
-
-    for (p = value; *p; p++) {
-        if (*p == '"' && fputc('"', file) == EOF)
-            return 0;
-
-        if (fputc((unsigned char)*p, file) == EOF)
-            return 0;
-    }
-
-    if (quote && fputc('"', file) == EOF)
-        return 0;
-
-    return 1;
+    return !quotes || fputc('"', file) != EOF;
 }
 
-/* --------------------------------------------------------------------------
- * Helper: export CSV report
- * --------------------------------------------------------------------------*/
-
-static int export_csv(
-    FILE *file,
-    const AuditReport *report
-)
+/* Export CSV */
+static FSError export_csv(const AuditReport *report, FILE *file)
 {
     int i;
-    char number[32];
-    char effective[4];
+    char number[32], permissions[4];
 
-    if (fprintf(
-            file,
-            "severity,rule_id,rule,node_id,path,effective,message\n"
-        ) < 0)
-        return 0;
+    if (fprintf(file,
+        "severity,rule_id,rule,node_id,path,effective,message\n") < 0)
+        return FS_ERR_IO;
 
     for (i = 0; i < report->count; i++) {
         const SecurityFinding *f = &report->items[i];
 
-        perm_format(f->effective, effective);
+        snprintf(number, sizeof(number), "%d", f->node_id);
+        perm_format(f->effective, permissions);
 
-        if (!csv_field(file, audit_severity_string(f->severity)))
-            return 0;
-        if (fputc(',', file) == EOF)
-            return 0;
-
-        if (!csv_field(file, f->rule_id))
-            return 0;
-        if (fputc(',', file) == EOF)
-            return 0;
-
-        if (!csv_field(file, f->rule_desc))
-            return 0;
-        if (fputc(',', file) == EOF)
-            return 0;
-
-        snprintf(number, sizeof number, "%d", f->node_id);
-        if (!csv_field(file, number))
-            return 0;
-        if (fputc(',', file) == EOF)
-            return 0;
-
-        if (!csv_field(file, f->path))
-            return 0;
-        if (fputc(',', file) == EOF)
-            return 0;
-
-        if (!csv_field(file, effective))
-            return 0;
-        if (fputc(',', file) == EOF)
-            return 0;
-
-        if (!csv_field(file, f->message))
-            return 0;
-        if (fputc('\n', file) == EOF)
-            return 0;
+        if (!csv_field(file, audit_severity_string(f->severity)) ||
+            fputc(',', file) == EOF ||
+            !csv_field(file, f->rule_id) ||
+            fputc(',', file) == EOF ||
+            !csv_field(file, f->rule_desc) ||
+            fputc(',', file) == EOF ||
+            !csv_field(file, number) ||
+            fputc(',', file) == EOF ||
+            !csv_field(file, f->path) ||
+            fputc(',', file) == EOF ||
+            !csv_field(file, permissions) ||
+            fputc(',', file) == EOF ||
+            !csv_field(file, f->message) ||
+            fputc('\n', file) == EOF)
+            return FS_ERR_IO;
     }
 
-    if (fprintf(
-            file,
-            "# totals: critical=%d,high=%d,medium=%d,low=%d,info=%d\n",
-            report->critical_count,
-            report->high_count,
-            report->medium_count,
-            report->low_count,
-            report->info_count
-        ) < 0)
-        return 0;
+    if (fprintf(file,
+        "# totals: critical=%d,high=%d,medium=%d,low=%d,info=%d\n",
+        report->critical_count, report->high_count,
+        report->medium_count, report->low_count,
+        report->info_count) < 0)
+        return FS_ERR_IO;
 
-    return 1;
+    return FS_OK;
 }
 
-/* --------------------------------------------------------------------------
- * Helper: write a Markdown table cell safely
- * --------------------------------------------------------------------------*/
-
+/* Escape Markdown table cells */
 static int markdown_cell(FILE *file, const char *value)
 {
-    const char *p;
+    int i;
 
-    if (!value)
-        value = "";
+    if (!file || !value) return 0;
 
-    for (p = value; *p; p++) {
-        if (*p == '|') {
-            if (fputs("\\|", file) == EOF)
-                return 0;
-        }
-        else if (*p == '\n' || *p == '\r') {
-            if (fputc(' ', file) == EOF)
-                return 0;
-        }
-        else {
-            if (fputc((unsigned char)*p, file) == EOF)
-                return 0;
+    for (i = 0; value[i]; i++) {
+        if (value[i] == '|') {
+            if (fputs("\\|", file) == EOF) return 0;
+        } else if (value[i] == '\n' || value[i] == '\r') {
+            if (fputc(' ', file) == EOF) return 0;
+        } else if (fputc(value[i], file) == EOF) {
+            return 0;
         }
     }
-
     return 1;
 }
 
-/* --------------------------------------------------------------------------
- * Helper: export Markdown report
- * --------------------------------------------------------------------------*/
-
-static int export_markdown(
-    FILE *file,
-    const AuditReport *report
-)
+/* Export Markdown */
+static FSError export_markdown(const AuditReport *report, FILE *file)
 {
     int i;
-    char date[64];
-    char effective[4];
-    char number[32];
-    struct tm *time_info;
+    char date_text[64], permissions[4], number[32];
+    struct tm *date_info = localtime(&report->generated);
 
-    time_info = localtime(&report->generated);
+    if (date_info)
+        strftime(date_text, sizeof(date_text),
+                 "%Y-%m-%d %H:%M:%S", date_info);
+    else
+        snprintf(date_text, sizeof(date_text), "%s", "Unknown");
 
-    if (time_info) {
-        strftime(
-            date,
-            sizeof date,
-            "%Y-%m-%d %H:%M:%S",
-            time_info
-        );
-    }
-    else {
-        snprintf(date, sizeof date, "Unknown");
-    }
-
-    if (fprintf(
-            file,
-            "# FSPA Security Audit Report\n\n"
-            "**User:** %s\n\n"
-            "**Group:** %s\n\n"
-            "**Generated:** %s\n\n",
-            report->audit_user,
-            report->audit_group,
-            date
-        ) < 0)
-        return 0;
-
-    if (fputs(
-            "| Severity | Rule ID | Rule | Node ID | Path | Effective | Message |\n"
-            "|---|---|---|---:|---|---|---|\n",
-            file
-        ) == EOF)
-        return 0;
+    if (fprintf(file, "# FSPA Security Audit Report\n\n"
+        "- Audit user: %s\n- Audit group: %s\n"
+        "- Generated: %s\n- Total findings: %d\n\n"
+        "| Severity | Rule | Description | Node ID | Path | Effective | Message |\n"
+        "|---|---|---|---:|---|---|---|\n",
+        report->audit_user, report->audit_group,
+        date_text, report->count) < 0)
+        return FS_ERR_IO;
 
     for (i = 0; i < report->count; i++) {
         const SecurityFinding *f = &report->items[i];
 
-        perm_format(f->effective, effective);
+        perm_format(f->effective, permissions);
+        snprintf(number, sizeof(number), "%d", f->node_id);
 
-        if (fputs("| ", file) == EOF)
-            return 0;
-
-        if (!markdown_cell(file, audit_severity_string(f->severity)))
-            return 0;
-        if (fputs(" | ", file) == EOF)
-            return 0;
-
-        if (!markdown_cell(file, f->rule_id))
-            return 0;
-        if (fputs(" | ", file) == EOF)
-            return 0;
-
-        if (!markdown_cell(file, f->rule_desc))
-            return 0;
-        if (fputs(" | ", file) == EOF)
-            return 0;
-
-        snprintf(number, sizeof number, "%d", f->node_id);
-        if (!markdown_cell(file, number))
-            return 0;
-        if (fputs(" | ", file) == EOF)
-            return 0;
-
-        if (!markdown_cell(file, f->path))
-            return 0;
-        if (fputs(" | ", file) == EOF)
-            return 0;
-
-        if (!markdown_cell(file, effective))
-            return 0;
-        if (fputs(" | ", file) == EOF)
-            return 0;
-
-        if (!markdown_cell(file, f->message))
-            return 0;
-
-        if (fputs(" |\n", file) == EOF)
-            return 0;
+        if (fputc('|', file) == EOF ||
+            !markdown_cell(file, audit_severity_string(f->severity)) ||
+            fputc('|', file) == EOF ||
+            !markdown_cell(file, f->rule_id) ||
+            fputc('|', file) == EOF ||
+            !markdown_cell(file, f->rule_desc) ||
+            fputc('|', file) == EOF ||
+            !markdown_cell(file, number) ||
+            fputc('|', file) == EOF ||
+            !markdown_cell(file, f->path) ||
+            fputc('|', file) == EOF ||
+            !markdown_cell(file, permissions) ||
+            fputc('|', file) == EOF ||
+            !markdown_cell(file, f->message) ||
+            fputs("|\n", file) == EOF)
+            return FS_ERR_IO;
     }
 
-    if (fprintf(
-            file,
-            "\n## Severity Totals\n\n"
-            "- Critical: %d\n"
-            "- High: %d\n"
-            "- Medium: %d\n"
-            "- Low: %d\n"
-            "- Info: %d\n"
-            "- Total findings: %d\n",
-            report->critical_count,
-            report->high_count,
-            report->medium_count,
-            report->low_count,
-            report->info_count,
-            report->count
-        ) < 0)
-        return 0;
+    if (fprintf(file,
+        "\n## Severity Summary\n\n"
+        "- Critical: %d\n- High: %d\n- Medium: %d\n"
+        "- Low: %d\n- Info: %d\n",
+        report->critical_count, report->high_count,
+        report->medium_count, report->low_count,
+        report->info_count) < 0)
+        return FS_ERR_IO;
 
-    return 1;
+    return FS_OK;
 }
 
-/* --------------------------------------------------------------------------
- * Export report to CSV or Markdown
- * --------------------------------------------------------------------------*/
-
-FSError audit_export(
-    const AuditReport *report,
-    const char *filepath
-)
+/* Public export function */
+FSError audit_export(const AuditReport *report, const char *filepath)
 {
     FILE *file;
-    int success;
+    FSError result;
+    int close_result;
 
-    if (!report || !filepath || filepath[0] == '\0')
-        return FS_ERR_INVALID;
-
-    if (report->count < 0 ||
-        report->capacity < report->count ||
+    if (!report || !filepath || !filepath[0] ||
+        report->count < 0 || report->capacity < report->count ||
         (report->count > 0 && !report->items))
         return FS_ERR_INVALID;
 
@@ -686,17 +418,41 @@ FSError audit_export(
         return FS_ERR_INVALID;
 
     file = fopen(filepath, "w");
+    if (!file) return FS_ERR_IO;
 
-    if (!file)
-        return FS_ERR_IO;
+    result = has_extension(filepath, ".csv")
+             ? export_csv(report, file)
+             : export_markdown(report, file);
 
-    if (has_extension(filepath, ".csv"))
-        success = export_csv(file, report);
-    else
-        success = export_markdown(file, report);
+    close_result = fclose(file);
+    if (close_result != 0) result = FS_ERR_IO;
 
-    if (fclose(file) != 0)
-        success = 0;
+    return result;
+}
 
-    return success ? FS_OK : FS_ERR_IO;
+/* Return severity name */
+const char *audit_severity_string(Severity sev)
+{
+    switch (sev) {
+        case SEV_CRITICAL: return "CRITICAL";
+        case SEV_HIGH:     return "HIGH";
+        case SEV_MEDIUM:   return "MEDIUM";
+        case SEV_LOW:      return "LOW";
+        case SEV_INFO:     return "INFO";
+        default:           return "INFO";
+    }
+}
+
+/* Return rule description */
+const char *audit_rule_name(const char *rule_id)
+{
+    if (!rule_id) return NULL;
+
+    if (strcmp(rule_id, "R1") == 0) return "World-writable file";
+    if (strcmp(rule_id, "R2") == 0) return "World-writable directory";
+    if (strcmp(rule_id, "R3") == 0) return "Non-traversable directory";
+    if (strcmp(rule_id, "R4") == 0) return "File without execute bit";
+    if (strcmp(rule_id, "R5") == 0) return "Sensitive name exposed";
+
+    return NULL;
 }
