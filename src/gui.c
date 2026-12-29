@@ -62,6 +62,7 @@ typedef struct {
  * 2. UTILITIES
  * -------------------------------------------------------------------------*/
 /* M6 UI helper: printf-style update of the bottom status bar. Called by every callback and show_error(). */
+/* Returns: nothing (void). M6 UI helper; updates status bar only. */
 static void set_status(App *app, const char *fmt, ...)
 {
     char buf[512];
@@ -73,6 +74,7 @@ static void set_status(App *app, const char *fmt, ...)
 }
 
 /* M6 UI helper: show modal error dialog using M1 fs_error_string(err), then write "Error: ..." to the status bar. Called by callbacks when a module returns an FSError. */
+/* Returns: nothing (void). M6 UI helper; uses Member 1 fs_error_string(). */
 static void show_error(App *app, FSError err)
 {
     GtkWidget *dlg = gtk_message_dialog_new(GTK_WINDOW(app->window),
@@ -86,6 +88,7 @@ static void show_error(App *app, FSError err)
 
 /* Modal single-entry prompt; caller g_free()s the result. NULL on cancel. */
 /* M6 UI helper: modal one-line text prompt for Add file / Add dir / Rename. Returns g_strdup text (caller g_free) or NULL on cancel. */
+/* Returns: newly allocated g_strdup() text on OK (caller g_free()), or NULL on Cancel/empty. M6 dialog helper. */
 static char *prompt_string(App *app, const char *title, const char *initial)
 {
     GtkWidget *dlg = gtk_dialog_new_with_buttons(
@@ -107,6 +110,7 @@ static char *prompt_string(App *app, const char *title, const char *initial)
 }
 
 /* M6 display helper: ask M3 perm_effective() what simulated user alice:users may do on app->selected, format with M3 perm_format(), update Effective label. Called by fill_editor() and refresh_tree(). */
+/* Returns: nothing (void). M6 display helper; calls Member 3 perm_effective() and perm_format(). */
 static void update_effective_label(App *app)
 {
     if (!app->selected) {
@@ -129,6 +133,7 @@ static void update_effective_label(App *app)
 static const int BIT_VAL[3] = { PERM_READ, PERM_WRITE, PERM_EXEC };
 
 /* M6 permission helper: read Node perm_owner/perm_group/perm_other (shared Node struct from common.h, stored by M1) for row WHO_OWNER..WHO_OTHER. Used by fill_editor(). */
+/* Returns: the 0..7 permission bits for the chosen row (owner/group/other) from the shared Node (defined in common.h, maintained by Member 1). */
 static int triplet_of(const Node *n, int who)
 {
     switch (who) {
@@ -140,6 +145,7 @@ static int triplet_of(const Node *n, int who)
 
 /* Read the 9 checkboxes -> "644   rw-r--r--" preview label. */
 /* M6 display helper: read the 9 permission checkboxes into three 3-bit values, format each triplet with M3 perm_format(), update "755 rwxr-xr-x" preview. Called on every toggle and by fill_editor(). */
+/* Returns: nothing (void). M6 display helper; formats bits with Member 3 perm_format(). */
 static void update_perm_preview(App *app)
 {
     if (!app->lbl_perm_preview) return;
@@ -160,6 +166,7 @@ static void update_perm_preview(App *app)
 }
 
 /* GTK callback (M6): connected to each permission checkbox "toggled"; refreshes the live permission preview label. */
+/* Returns: nothing (void). GTK callback (M6) for permission checkboxes. */
 static void on_perm_toggled(GtkToggleButton *tb, gpointer data)
 {
     (void)tb;
@@ -168,6 +175,7 @@ static void on_perm_toggled(GtkToggleButton *tb, gpointer data)
 
 /* Push app->selected's fields into the editor widgets. */
 /* M6 editor helper: copy app->selected Node fields (name/owner/group/permissions from shared Node) into Metadata widgets, then update preview and effective labels. Called by selection/search/refresh_tree(). */
+/* Returns: nothing (void). M6 editor helper; copies fields from the shared Node pointer. */
 static void fill_editor(App *app)
 {
     if (!app->selected) return;
@@ -190,6 +198,7 @@ static void fill_editor(App *app)
  * 3. TREE MIRROR
  * -------------------------------------------------------------------------*/
 /* M6 tree-mirror helper: recursively add one Node (M1 tree) and its children to GtkTreeStore; Permissions column comes from M3 perm_format_node(). Called by refresh_tree(). */
+/* Returns: nothing (void). M6 tree-mirror helper; uses Member 3 perm_format_node() on Member 1 Node data. */
 static void fill_store(GtkTreeStore *store, GtkTreeIter *parent,
                        const Node *node)
 {
@@ -211,6 +220,7 @@ static void fill_store(GtkTreeStore *store, GtkTreeIter *parent,
 
 /* Call after ANY mutation of the Node* tree. */
 /* M6 GUI-sync helper: rebuild whole GtkTreeStore from real app->root Node tree (M1), restore selection via Node id with M1 tree_find_by_id(). Called after every tree mutation; screen mirrors the in-memory tree. */
+/* Returns: nothing (void). M6 GUI-sync helper; uses Member 1 tree_find_by_id(). */
 static void refresh_tree(App *app)
 {
     int selected_id = app->selected ? app->selected->id : -1;
@@ -229,6 +239,7 @@ static void refresh_tree(App *app)
  * 4. CALLBACKS
  * -------------------------------------------------------------------------*/
 /* GTK callback (M6): tree selection "changed"; read hidden node id, find real Node with M1 tree_find_by_id(), fill editor and show M1 tree_get_path() in status. */
+/* Returns: nothing (void). GTK callback (M6); uses Member 1 tree_find_by_id() and tree_get_path(). */
 static void on_selection_changed(GtkTreeSelection *sel, gpointer data)
 {
     App *app = data;
@@ -252,6 +263,7 @@ static void on_selection_changed(GtkTreeSelection *sel, gpointer data)
 }
 
 /* M6 shared callback helper: choose selected folder (else root), prompt name, call M2 ops_add() (creates 755 alice:users node via M1 tree_create_node/tree_attach), refresh and select it. Used by on_add_file/on_add_dir. */
+/* Returns: nothing (void). M6 shared callback; calls Member 2 ops_add() (which uses Member 1 tree functions). */
 static void add_node_common(App *app, NodeType type)
 {
     Node *parent = (app->selected && app->selected->type == NODE_DIR)
@@ -272,11 +284,14 @@ static void add_node_common(App *app, NodeType type)
 }
 
 /* GTK callback (M6), "Add file" button: call add_node_common(app, NODE_FILE) which calls M2 ops_add(). */
+/* Returns: nothing (void). GTK callback (M6); calls Member 2 ops_add() through add_node_common(). */
 static void on_add_file(GtkButton *b, gpointer d) { (void)b; add_node_common(d, NODE_FILE); }
 /* GTK callback (M6), "Add dir" button: call add_node_common(app, NODE_DIR) which calls M2 ops_add(). */
+/* Returns: nothing (void). GTK callback (M6); calls Member 2 ops_add() through add_node_common(). */
 static void on_add_dir(GtkButton *b, gpointer d)  { (void)b; add_node_common(d, NODE_DIR);  }
 
 /* GTK callback (M6), "Delete" button: refuse if nothing/root selected, call M2 ops_delete() (frees subtree via M1 tree_free), refresh and show removed count. */
+/* Returns: nothing (void). GTK callback (M6); calls Member 2 ops_delete(). */
 static void on_delete(GtkButton *b, gpointer data)
 {
     (void)b;
@@ -293,6 +308,7 @@ static void on_delete(GtkButton *b, gpointer data)
 }
 
 /* GTK callback (M6), "Rename" button: prompt new name, call M2 ops_rename(), refresh tree and status. */
+/* Returns: nothing (void). GTK callback (M6); calls Member 2 ops_rename(). */
 static void on_rename(GtkButton *b, gpointer data)
 {
     (void)b;
@@ -311,6 +327,7 @@ static void on_rename(GtkButton *b, gpointer data)
  * Walks the children arrays directly to list candidate directories; the
  * legality of the chosen destination is still enforced by ops_move(). ---- */
 /* M6 move-dialog helper: recursively collect directory Nodes from M1 tree into GPtrArray for destination combo; walks Node child arrays directly. Used by on_move(). */
+/* Returns: nothing (void); appends matching directory Node pointers to the GPtrArray. M6 helper; reads Member 1 Node child arrays. */
 static void collect_dirs_rec(Node *n, Node *skip, GPtrArray *out)
 {
     if (n->type == NODE_DIR && n != skip)
@@ -321,6 +338,7 @@ static void collect_dirs_rec(Node *n, Node *skip, GPtrArray *out)
 
 /* 1 if `node` is `ancestor` or lies inside it. */
 /* M6 move-dialog helper: return 1 if node is ancestor or inside ancestor, walking Node parent links (M1 tree); filters illegal self/descendant destinations. Used by on_move(). */
+/* Returns: 1 if node is ancestor or inside ancestor, otherwise 0. M6 helper; walks Member 1 Node parent links. */
 static int is_within(const Node *node, const Node *ancestor)
 {
     for (const Node *p = node; p; p = p->parent)
@@ -329,6 +347,7 @@ static int is_within(const Node *node, const Node *ancestor)
 }
 
 /* GTK callback (M6), "Move..." button: build legal folder list with collect_dirs_rec/is_within, call M2 ops_move() (M2 re-validates cycles), refresh tree. */
+/* Returns: nothing (void). GTK callback (M6); calls Member 2 ops_move(). */
 static void on_move(GtkButton *b, gpointer data)
 {
     (void)b;
@@ -397,6 +416,7 @@ static void on_move(GtkButton *b, gpointer data)
 }
 
 /* GTK callback (M6), "Apply metadata": copy Owner/Group entries into Node, read 9 checkboxes, call M3 perm_set_bits() for owner/group/other, then refresh tree. */
+/* Returns: nothing (void). GTK callback (M6); writes shared Node fields and calls Member 3 perm_set_bits(). */
 static void on_apply_metadata(GtkButton *b, gpointer data)
 {
     (void)b;
@@ -421,6 +441,7 @@ static void on_apply_metadata(GtkButton *b, gpointer data)
 }
 
 /* M6 shared helper: create VisitList, call M4 traversal_bfs() or traversal_dfs_preorder(), format with M4 visit_list_format(), display in Traversal text area and status. Used by on_bfs/on_dfs. */
+/* Returns: nothing (void). M6 shared helper; calls Member 4 traversal_bfs()/traversal_dfs_preorder() and visit_list_format(). */
 static void traverse_common(App *app, int bfs)
 {
     VisitList *list = visit_list_create();
@@ -444,11 +465,14 @@ static void traverse_common(App *app, int bfs)
 }
 
 /* GTK callback (M6), "Run BFS" button: call traverse_common(app, 1) -> M4 traversal_bfs(). */
+/* Returns: nothing (void). GTK callback (M6); calls Member 4 traversal_bfs() via traverse_common(). */
 static void on_bfs(GtkButton *b, gpointer d) { (void)b; traverse_common(d, 1); }
 /* GTK callback (M6), "Run DFS (preorder)" button: call traverse_common(app, 0) -> M4 traversal_dfs_preorder(). */
+/* Returns: nothing (void). GTK callback (M6); calls Member 4 traversal_dfs_preorder() via traverse_common(). */
 static void on_dfs(GtkButton *b, gpointer d) { (void)b; traverse_common(d, 0); }
 
 /* M6 Audit-tab helper: free old report, call M5 audit_run() for alice:users, fill Audit GtkTreeStore using M5 audit_severity_string(), update summary line. Called by on_audit/on_export. */
+/* Returns: nothing (void). M6 Audit-tab helper; calls Member 5 audit_run(), audit_severity_string(), audit_report_free(). */
 static void run_audit(App *app)
 {
     if (app->last_audit) { audit_report_free(app->last_audit); app->last_audit = NULL; }
@@ -477,6 +501,7 @@ static void run_audit(App *app)
 }
 
 /* GTK callback (M6), "Run audit" button: call run_audit(app) which calls M5 audit_run(). */
+/* Returns: nothing (void). GTK callback (M6); calls Member 5 audit_run() via run_audit(). */
 static void on_audit(GtkButton *b, gpointer data)
 {
     (void)b;
@@ -484,6 +509,7 @@ static void on_audit(GtkButton *b, gpointer data)
 }
 
 /* GTK callback (M6), "Export report..." button: run audit if needed, save dialog, call M5 audit_export() (CSV or Markdown chosen by extension in M5). */
+/* Returns: nothing (void). GTK callback (M6); calls Member 5 audit_export() (and audit_run() if needed). */
 static void on_export(GtkButton *b, gpointer data)
 {
     (void)b;
@@ -508,6 +534,7 @@ static void on_export(GtkButton *b, gpointer data)
 }
 
 /* GTK callback (M6), search box Enter: call M4 traversal_dfs_preorder(), find first Node whose name contains text (strstr), build GTK path from Node parent links, expand/select/scroll, show M1 tree_get_path() in status. */
+/* Returns: nothing (void). GTK callback (M6); calls Member 4 traversal_dfs_preorder() and Member 1 tree_get_path(). */
 static void on_search_activate(GtkEntry *entry, gpointer data)
 {
     App *app = data;
@@ -556,6 +583,7 @@ static void on_search_activate(GtkEntry *entry, gpointer data)
  * SAVE / LOAD + DATASET GENERATION
  * -------------------------------------------------------------------------*/
 /* GTK callback (M6), "Save..." button: save dialog, call M6 storage_save() from persistence.c with timing, show M1 tree_count() and path in status. */
+/* Returns: nothing (void). GTK callback (M6); calls M6 storage_save() and Member 1 tree_count(). */
 static void on_save(GtkButton *b, gpointer data)
 {
     (void)b;
@@ -578,6 +606,7 @@ static void on_save(GtkButton *b, gpointer data)
 }
 
 /* GTK callback (M6), "Load..." button: open dialog filtered *.fspa, call M6 storage_load() from persistence.c; only on FS_OK free old root with M1 tree_free(), replace app->root and refresh tree. */
+/* Returns: nothing (void). GTK callback (M6); calls M6 storage_load(), Member 1 tree_free()/tree_count(). */
 static void on_load(GtkButton *b, gpointer data)
 {
     (void)b;
@@ -614,6 +643,7 @@ static void on_load(GtkButton *b, gpointer data)
 }
 
 /* M6 shared helper: free old root with M1 tree_free(), call M6 dataset_new_tree() from dataset.c (SHAPE_RANDOM, seed 42), time generation and refresh_tree(), update status. Used by on_gen_200/1000/5000. */
+/* Returns: nothing (void). M6 helper; calls M6 dataset_new_tree() and Member 1 tree_free()/tree_count(). */
 static void generate_common(App *app, int n)
 {
     if (app->root) tree_free(app->root);
@@ -631,13 +661,17 @@ static void generate_common(App *app, int n)
 }
 
 /* GTK callback (M6), "Generate 200" button: call generate_common(app, 200) -> dataset_new_tree(). */
+/* Returns: nothing (void). GTK callback (M6); calls M6 dataset_new_tree() via generate_common(). */
 static void on_gen_200(GtkButton *b, gpointer d)  { (void)b; generate_common(d, 200);  }
 /* GTK callback (M6), "Generate 1,000" button: call generate_common(app, 1000) -> dataset_new_tree(). */
+/* Returns: nothing (void). GTK callback (M6); calls M6 dataset_new_tree() via generate_common(). */
 static void on_gen_1000(GtkButton *b, gpointer d) { (void)b; generate_common(d, 1000); }
 /* GTK callback (M6), "Generate 5,000" button: call generate_common(app, 5000) -> dataset_new_tree(). */
+/* Returns: nothing (void). GTK callback (M6); calls M6 dataset_new_tree() via generate_common(). */
 static void on_gen_5000(GtkButton *b, gpointer d) { (void)b; generate_common(d, 5000); }
 
 /* GTK callback (M6), window "destroy": free last audit report via M5 audit_report_free() and Node tree via M1 tree_free(), then gtk_main_quit(). */
+/* Returns: nothing (void). GTK callback (M6); calls Member 5 audit_report_free() and Member 1 tree_free(). */
 static void on_destroy(GtkWidget *w, gpointer data)
 {
     (void)w;
@@ -651,6 +685,7 @@ static void on_destroy(GtkWidget *w, gpointer data)
  * 5. LAYOUT
  * -------------------------------------------------------------------------*/
 /* M6 layout builder: create tree store/view with Name/Type/Owner/Permissions + hidden ID columns, scrolled window, connect selection signal. Called by ui_run(). */
+/* Returns: new GtkWidget* tree-panel container. M6 layout builder. */
 static GtkWidget *build_tree_panel(App *app)
 {
     app->store = gtk_tree_store_new(N_COLS, G_TYPE_STRING, G_TYPE_STRING,
@@ -679,6 +714,7 @@ static GtkWidget *build_tree_panel(App *app)
 }
 
 /* M6 layout builder: create Metadata tab widgets (Name/Owner/Group entries, 3x3 permission checkboxes, preview/effective labels, Apply/Add/Rename/Move/Delete buttons) and connect callbacks. Called by ui_run(). */
+/* Returns: new GtkWidget* Metadata tab container. M6 layout builder. */
 static GtkWidget *build_editor_panel(App *app)
 {
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
@@ -772,6 +808,7 @@ static GtkWidget *build_editor_panel(App *app)
 }
 
 /* M6 layout builder: create Traversal tab widgets (Run BFS, Run DFS, read-only monospace text view) and connect callbacks. Called by ui_run(). */
+/* Returns: new GtkWidget* Traversal tab container. M6 layout builder. */
 static GtkWidget *build_traversal_panel(App *app)
 {
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
@@ -796,6 +833,7 @@ static GtkWidget *build_traversal_panel(App *app)
 }
 
 /* M6 layout builder: create Audit tab widgets (Run audit, Export report, summary label, 4-column findings tree view) and connect callbacks. Called by ui_run(). */
+/* Returns: new GtkWidget* Audit tab container. M6 layout builder. */
 static GtkWidget *build_audit_panel(App *app)
 {
     GtkWidget *vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
@@ -836,6 +874,7 @@ static GtkWidget *build_audit_panel(App *app)
 }
 
 /* Public GUI entry point (M6, declared in gui.h, called by main.c): gtk_init, build panels, create initial dataset_new_tree(40, RANDOM, 42), refresh, show window and run gtk_main() event loop. */
+/* Returns: 0 after the GTK main loop ends cleanly. M6 public GUI entry point (declared in gui.h, called by main.c); uses M1-M5 APIs and M6 dataset/persistence. */
 int ui_run(int argc, char **argv)
 {
     gtk_init(&argc, &argv);

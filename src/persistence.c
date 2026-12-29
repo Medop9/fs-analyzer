@@ -19,6 +19,7 @@
  * Save the whole tree in BFS order.
  * --------------------------------------------------------------------------*/
 /* Public M6 persistence API (declared in persistence.h; called by gui.c on_save and smoke_test): write tree in BFS order with path from M1 tree_get_path(), type, owner, group, 3 permission digits and size; returns FSError. */
+/* Returns: FS_OK on success, FS_ERR_INVALID for bad args, FS_ERR_IO for file/path errors, FS_ERR_NO_SPACE on allocation failure. M6 function; gets paths from Member 1 tree_get_path(). */
 FSError storage_save(const Node *root, const char *filepath)
 {
     if (!root || !filepath || filepath[0] == '\0')
@@ -97,6 +98,7 @@ FSError storage_save(const Node *root, const char *filepath)
 /* Split a line in place on '|'. Returns the field count (8) or 0 if the line
  * does not contain exactly 8 fields. */
 /* M6 load helper: split a line in place on '|' into exactly 8 fields; returns 8 or 0. Used by storage_load(). */
+/* Returns: 8 if line split into exactly 8 fields, otherwise 0. M6 helper used by storage_load(). */
 static int split_fields(char *line, char *fields[8])
 {
     char *p = line;
@@ -117,6 +119,7 @@ static int split_fields(char *line, char *fields[8])
 
 /* "0".."7" exactly one digit. */
 /* M6 load helper: check exactly one digit '0'..'7'. Used by storage_load(). */
+/* Returns: 1 if s is exactly one digit 0..7, otherwise 0. M6 helper used by storage_load(). */
 static int valid_perm(const char *s)
 {
     return s && s[0] >= '0' && s[0] <= '7' && s[1] == '\0';
@@ -124,6 +127,7 @@ static int valid_perm(const char *s)
 
 /* Non-empty decimal number (size field). */
 /* M6 load helper: check non-empty decimal size field. Used by storage_load(). */
+/* Returns: 1 if s is a non-empty decimal number, otherwise 0. M6 helper used by storage_load(). */
 static int valid_size(const char *s)
 {
     if (!s || s[0] == '\0')
@@ -141,6 +145,7 @@ static int valid_size(const char *s)
  * failure frees partial state and returns an error.
  * --------------------------------------------------------------------------*/
 /* Public M6 persistence API (declared in persistence.h; called by gui.c on_load and smoke_test): parse .fspa text, validate each line, build new Node tree parent-first via M1 tree_find_by_path(), tree_create_node(), tree_attach(); on error frees partial tree with M1 tree_free() and leaves *root_out NULL. */
+/* Returns: FS_OK and sets *root_out on success; error code (FS_ERR_INVALID/IO/NO_SPACE) on failure with partial tree freed and *root_out NULL. M6 function; uses Member 1 tree_find_by_path(), tree_create_node(), tree_attach(), tree_free(). */
 FSError storage_load(Node **root_out, const char *filepath)
 {
     if (!root_out || !filepath || filepath[0] == '\0')

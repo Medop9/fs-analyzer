@@ -15,6 +15,7 @@
 #include <string.h>
 
 /* M6 helper: malloc + copy a string; used by attach_unique() when trying numbered name variants. */
+/* Returns: malloc'd copy of s, or NULL if allocation fails. M6 helper used by attach_unique(). */
 static char *dup_name(const char *s)
 {
     size_t len = strlen(s);
@@ -33,6 +34,7 @@ static const char *FILE_NAMES[] = { "notes.txt", "report.pdf", "id_rsa",
 /* Attach a node under parent; on a name clash, try numbered variants.
  * Consumes (frees) the node if it cannot be attached. */
 /* M6 helper: attach node to parent using M1 tree_attach(); on FS_ERR_EXISTS tries name_salt+k copies; frees node with M1 tree_free() if it cannot attach. */
+/* Returns: 1 if attached (uses tree_attach from Member 1 tree.c; retries suffixed names on FS_ERR_EXISTS), 0 if it fails and frees node via Member 1 tree_free(). */
 static int attach_unique(Node *parent, Node *node, int salt)
 {
     FSError err = tree_attach(parent, node);
@@ -62,6 +64,7 @@ static int attach_unique(Node *parent, Node *node, int salt)
 }
 
 /* Public M6 dataset API (declared in dataset.h): fill empty root with node_count nodes in SHALLOW_WIDE / DEEP_NARROW / RANDOM shape; calls M1 tree_create_node(), tree_attach(), tree_free() and C rand(). Called by dataset_new_tree() and smoke_test. */
+/* Returns: FS_OK on success, FS_ERR_INVALID for bad args, FS_ERR_NO_SPACE if allocation fails. M6 function; creates/attaches nodes with Member 1 tree_create_node() and tree_attach(). */
 FSError dataset_generate(Node *root, int node_count, DatasetShape shape,
                          unsigned seed)
 {
@@ -159,6 +162,7 @@ FSError dataset_generate(Node *root, int node_count, DatasetShape shape,
 /* Convenience: build a brand-new tree of `n` nodes. gui.c uses this for the
  * Generate buttons so no pointer juggling lives in the GUI file. */
 /* Public M6 dataset API (declared in dataset.h): create fresh "/" Node via M1 tree_create_node(), fill it with dataset_generate(), free it via M1 tree_free() on failure; caller owns result. Called by GUI startup/Generate and smoke_test. */
+/* Returns: new root Node* with generated tree, or NULL on failure. M6 function; uses Member 1 tree_create_node()/tree_free(). */
 Node *dataset_new_tree(int n, DatasetShape shape, unsigned seed)
 {
     Node *root = tree_create_node("/", NODE_DIR, "root", "root", 7, 5, 5);
