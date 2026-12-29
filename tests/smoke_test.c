@@ -29,6 +29,7 @@ static int g_pass = 0;
                                  msg, __FILE__, __LINE__); }    \
 } while (0)
 
+/* M6 test helper: build the shared 7-node fixture tree using M1 tree_create_node() and tree_attach(); used by main() for all module checks. */
 static Node *build_fixture(void)
 {
     /*   /                (dir, root,root, 755)
@@ -64,6 +65,7 @@ static Node *build_fixture(void)
     return root;
 }
 
+/* M6 integration test entry point: exercises M1 tree, M3 permissions, M4 queue/traversal, M2 operations, M5 audit, and M6 dataset + save/load round trip; prints pass/fail totals and returns non-zero on failure. */
 int main(void)
 {
     printf("== FSPA smoke test: shared contract ==\n");
