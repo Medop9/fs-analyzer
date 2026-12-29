@@ -4,7 +4,6 @@
 # ----------------------------------------------------------------------------
 #   make        build the GTK application                -> ./fspa
 #   make test   build + run ALL test suites (ASan/UBSan)
-#   make demo   optional Day-1 demo backed by src/stubs.c -> ./fspa-demo
 #   make clean  remove build artifacts
 # ============================================================================
 
@@ -25,18 +24,12 @@ ifneq ($(wildcard tests/test_tree.c),)
 TEST_BINS += tests/test_tree
 endif
 
-.PHONY: all demo test clean
+.PHONY: all test clean
 
 all: fspa
 
 fspa: $(M6_SRC) $(MOD_SRC)
 	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
-
-# Optional demo: same UI wired to src/stubs.c instead of M2-M5.
-fspa-demo: $(M6_SRC) src/tree.c src/queue.c src/stubs.c
-	$(CC) $(CFLAGS) $^ -o $@ $(LDFLAGS)
-
-demo: fspa-demo
 
 test: $(TEST_BINS)
 	@set -e; for t in $(TEST_BINS); do \
@@ -67,5 +60,5 @@ tests/test_tree: tests/test_tree.c src/tree.c
 endif
 
 clean:
-	rm -f fspa fspa-demo $(TEST_BINS) tests/test_tree tests/*.exe \
+	rm -f fspa $(TEST_BINS) tests/test_tree tests/*.exe \
 	      smoke_save.fspa audit_test.md

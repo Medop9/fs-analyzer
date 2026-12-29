@@ -36,7 +36,7 @@ Nobody edits `common.h` without M6.
 git clone <repo> && cd fs-analyzer
 sudo apt install build-essential libgtk-3-dev pkg-config    # already done? skip
 make test        # must print: passed: 17 failed: 0
-make demo && ./build/fspa-demo   # the UI skeleton opens (mine, but yours must run too)
+make && ./fspa   # the app opens (mine, but yours must run too)
 git checkout -b memberN-<module>
 ```
 Then read `common.h` and your module header top to bottom and write your 3 questions here.
