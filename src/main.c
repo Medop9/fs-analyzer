@@ -6,6 +6,7 @@
  * ==========================================================================*/
 #include "gui.h"
 
+/* Entry point (M6): forwards command-line arguments to ui_run() in gui.c (declared in gui.h) and returns its exit code. */
 int main(int argc, char **argv)
 {
     return ui_run(argc, argv);
