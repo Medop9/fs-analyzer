@@ -1,5 +1,4 @@
 fspa
-fspa-demo
 tests/smoke_test
 tests/test_permissions
 tests/test_operations

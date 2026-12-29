@@ -29,13 +29,47 @@ make            # build the real application -> ./fspa
 ./fspa          # start the GUI
 
 make test       # build and run every test suite (ASan + UBSan)
-make demo       # optional: UI backed by Day-1 stubs -> ./fspa-demo
 make clean      # remove binaries
 ```
 
-On Windows (MinGW/MSYS2) the GUI needs GTK3; the non-GTK test suites can be
-compiled directly with `gcc -std=c11 -Wall -Wextra -Iinclude ...`
-(AddressSanitizer is only used by `make test` on Linux).
+## Build and run (Windows)
+
+**Option A — WSL2 (Ubuntu, recommended on Windows 11).** Same commands as
+Linux above. Run in an Administrator PowerShell once:
+
+```powershell
+wsl --install -d Ubuntu
+```
+
+Then in the Ubuntu terminal:
+
+```bash
+sudo apt update && sudo apt install -y build-essential pkg-config libgtk-3-dev git
+git clone https://github.com/Medop9/fs-analyzer.git
+cd fs-analyzer
+make clean && make test && make && ./fspa
+```
+
+On Windows 11 the window opens via WSLg. On Windows 10, `make test` works but
+the GUI needs an X server; use Option B for the GUI.
+
+**Option B — native MSYS2 (UCRT64, Windows 10 and 11).** Install MSYS2, open
+the **MSYS2 UCRT64** terminal, and run:
+
+```bash
+pacman -S --needed git make mingw-w64-ucrt-x86_64-gcc \
+  mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-gtk3
+git clone https://github.com/Medop9/fs-analyzer.git
+cd fs-analyzer
+make clean
+make test TESTFLAGS="-std=c11 -Wall -Wextra -g -O1 -Iinclude"
+make
+./fspa
+```
+
+MinGW gcc does not support AddressSanitizer/UBSan, so native Windows overrides
+`TESTFLAGS` to run the same tests without sanitizers. `./fspa` opens a normal
+Windows window.
 
 ## Modules and ownership
 

@@ -103,7 +103,7 @@ git clone https://github.com/Medop9/fs-analyzer.git
 cd fs-analyzer
 git checkout memberN-<yourmodule>       # e.g. member3-permissions
 make test                                # must print 17/17 before you start
-make demo && ./fspa-demo                 # the app must open
+make && ./fspa                           # the app must open
 
 # ... edit ONLY your own file(s) ...
 
